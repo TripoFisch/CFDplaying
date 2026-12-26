@@ -13,7 +13,7 @@ import {
   stanceKeyFromConfig,
   stanceLabelFromKey,
   windLabelFromKey,
-} from './faceted.js?v=10';
+} from './faceted.js?v=11';
 import { analyzeWeightBalanceClient } from './stability_client.js';
 
 const el = (id) => document.getElementById(id);

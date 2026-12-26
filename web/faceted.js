@@ -370,6 +370,15 @@ export function evaluateFacetState(index, { selectedStance = null, selectedPartI
     const options = rawOpts.map(opt => {
       if (opt.kind === 'stance') {
         const isSelected = selectedStance === opt.id;
+        // Once a stance is selected, other stances are mutually exclusive — gray them out until unselected!
+        if (selectedStance && !isSelected) {
+          return {
+            ...opt,
+            selected: false,
+            available: false,
+            runCount: 0,
+          };
+        }
         // Available if at least 1 run in pool has this stance AND all currently selectedPartIds
         const matching = pool.filter(rec => matchesSelection(rec, opt.id, selectedPartIds));
         return {
