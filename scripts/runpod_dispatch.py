@@ -497,7 +497,33 @@ except Exception as api_exc:
     subprocess.run(["ssh", "-o", "BatchMode=yes", "cfd-compute", "/opt/cfd-studio/.venv/bin/python -"], input=py, text=True)
 
 
-def run_job_on_pod(ip: str, port: int, worker_label: str, job: dict[str, Any], n_cores: int) -> None:
+class PeerPodFinishedError(RuntimeError):
+    """Raised when the watched peer ULTIMATE pod completes & terminates."""
+
+
+def is_pod_running(api_key: str, target_pod_id: str) -> bool:
+    try:
+        _, pods = list_all_pods_gql(api_key)
+        for p in pods:
+            if p.get("id") == target_pod_id:
+                return str(p.get("desiredStatus") or "").upper() == "RUNNING"
+        return False
+    except Exception as exc:
+        # Transient network hiccup: don't prematurely abort a healthy job
+        print(f"[runpod] Warn: peer pod status check failed ({exc}); assuming still running.", flush=True)
+        return True
+
+
+def run_job_on_pod(
+    ip: str,
+    port: int,
+    worker_label: str,
+    job: dict[str, Any],
+    n_cores: int,
+    *,
+    api_key: str | None = None,
+    watch_peer_pod_id: str | None = None,
+) -> None:
     run = job["run"]
     rid = run["id"]
     case_dir = run["case_dir"]
@@ -626,10 +652,38 @@ if p_pp.returncode != 0:
         os.unlink(jpath)
         os.unlink(spath)
 
-    proc = ssh_pod(ip, port, f"/opt/cfd-studio/.venv/bin/python -u /tmp/run_{rid}.py", check=False)
-    if proc.returncode != 0:
-        ssh_pod(ip, port, f"echo '=== FAILURE DIAGNOSTICS (rc={proc.returncode}) ==='; free -h; df -h /; dmesg 2>/dev/null | tail -n 15; tail -n 20 {case_dir}/log.* 2>/dev/null | tail -n 40", check=False)
-        raise RuntimeError(f"Remote CFD runner exited with code {proc.returncode}")
+    if watch_peer_pod_id and api_key:
+        ssh_cmd = [
+            "ssh", *_SSH_IDENTITY,
+            "-o", "BatchMode=yes",
+            "-o", "StrictHostKeyChecking=no",
+            "-o", "UserKnownHostsFile=/dev/null",
+            "-o", "ServerAliveInterval=30",
+            "-o", "ServerAliveCountMax=6",
+            "-p", str(port),
+            f"root@{ip}",
+            f"/opt/cfd-studio/.venv/bin/python -u /tmp/run_{rid}.py",
+        ]
+        p_ssh = subprocess.Popen(ssh_cmd, stdin=subprocess.DEVNULL)
+        while p_ssh.poll() is None:
+            time.sleep(25)
+            if p_ssh.poll() is not None:
+                break
+            if not is_pod_running(api_key, watch_peer_pod_id):
+                print(f"[{worker_label} {ip}] Peer ULTIMATE pod {watch_peer_pod_id} finished! Aborting {rid} and moving it to end of local queue...", flush=True)
+                p_ssh.terminate()
+                try:
+                    p_ssh.wait(timeout=10)
+                except subprocess.TimeoutExpired:
+                    p_ssh.kill()
+                raise PeerPodFinishedError(f"Peer pod {watch_peer_pod_id} finished")
+        rc = p_ssh.returncode
+    else:
+        proc = ssh_pod(ip, port, f"/opt/cfd-studio/.venv/bin/python -u /tmp/run_{rid}.py", check=False)
+        rc = proc.returncode
+    if rc != 0:
+        ssh_pod(ip, port, f"echo '=== FAILURE DIAGNOSTICS (rc={rc}) ==='; free -h; df -h /; dmesg 2>/dev/null | tail -n 15; tail -n 20 {case_dir}/log.* 2>/dev/null | tail -n 40", check=False)
+        raise RuntimeError(f"Remote CFD runner exited with code {rc}")
 
     # Stream compact finished results back to cfd-compute via temp tarball (avoids Windows SSH pipe hangs!)
     print(f"[{worker_label} {ip}] Packaging & transferring finished artifacts for {rid} -> cfd-compute:{case_dir}...", flush=True)
@@ -721,6 +775,7 @@ def main() -> None:
     parser.add_argument("--only-ultimate", action="store_true", help="Claim ONLY ULTIMATE jobs using 128GB high-mem CPU pods")
     parser.add_argument("--reuse-existing", action="store_true", help="Attach to already-running truckcfd-cpu-* pods before creating new ones")
     parser.add_argument("--only-pod-id", help="Attach exclusively to a single existing truckcfd-cpu-* pod ID")
+    parser.add_argument("--until-peer-pod-done", help="Keep stealing non-ULTIMATE jobs only while this peer pod ID is RUNNING; when it finishes, requeue any unfinished job to end of local queue and terminate")
     args = parser.parse_args()
 
     api_key = _get_api_key(args.api_key, args.api_key_file)
@@ -767,12 +822,22 @@ def main() -> None:
             bootstrap_pod_worker(ip, port)
             n_cores = max(4, min(vcpus, 32))
             while True:
+                if args.until_peer_pod_done and not is_pod_running(api_key, args.until_peer_pod_done):
+                    print(f"[{label} {ip}] Peer ULTIMATE pod {args.until_peer_pod_done} finished — exiting cleanly to terminate.", flush=True)
+                    return
                 job = claim_next_queued_run(label, include_ultimate=args.include_ultimate, only_ultimate=args.only_ultimate)
                 if not job:
                     print(f"[{label} {ip}] No more queued jobs — exiting cleanly.", flush=True)
                     return
                 try:
-                    run_job_on_pod(ip, port, label, job, n_cores=n_cores)
+                    run_job_on_pod(
+                        ip, port, label, job, n_cores=n_cores,
+                        api_key=api_key, watch_peer_pod_id=args.until_peer_pod_done,
+                    )
+                except PeerPodFinishedError as exc:
+                    print(f"[{label} {ip}] {exc} — re-queuing {job['run']['id']} to end of local queue and shutting down.", flush=True)
+                    requeue_on_error(job, str(exc))
+                    return
                 except Exception as exc:
                     print(f"[{label} {ip}] ERROR on {job['run']['id']}: {exc} — re-queuing cleanly", flush=True)
                     requeue_on_error(job, str(exc))
