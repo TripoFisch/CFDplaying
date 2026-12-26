@@ -56,11 +56,32 @@ export function stanceLabelFromKey(key) {
   return parts.join(' + ') || 'Stock Height · 29.6" Tires';
 }
 
-export function windKeyFromConfig(cfg) {
-  const spd = Math.round(parseFloat(cfg?.speed_mph ?? 70) || 70);
+export function speedKeyFromConfig(cfg) {
+  return String(Math.round(parseFloat(cfg?.speed_mph ?? 70) || 70));
+}
+
+export function speedLabelFromKey(key) {
+  if (!key || key === 'all') return 'All Speeds';
+  return `${key} mph`;
+}
+
+export function yawKeyFromConfig(cfg) {
   const rawYaw = Math.round((parseFloat(cfg?.yaw_deg ?? 0) || 0) * 10) / 10;
   const yaw = Object.is(rawYaw, -0) || Math.abs(rawYaw) < 0.05 ? 0 : rawYaw;
-  return `${spd}_${yaw}`;
+  return String(yaw);
+}
+
+export function yawLabelFromKey(key) {
+  if (!key || key === 'all') return 'All Yaw';
+  const yawDeg = parseFloat(key) || 0;
+  const yAbs = Math.abs(yawDeg);
+  if (yAbs < 0.05) return '0° Calm';
+  const yTxt = `${yawDeg > 0 ? '+' : ''}${Number.isInteger(yawDeg) ? yawDeg.toFixed(0) : yawDeg.toFixed(1)}°`;
+  return yAbs >= 35 ? `${yTxt} Gust` : `${yTxt} Crosswind`;
+}
+
+export function windKeyFromConfig(cfg) {
+  return `${speedKeyFromConfig(cfg)}_${yawKeyFromConfig(cfg)}`;
 }
 
 export function parseWindKey(key) {
@@ -228,6 +249,8 @@ export function buildFacetIndex(completedRuns, parts) {
       const pInfo = presetInfo(r.preset);
       const yawDeg = Math.round((parseFloat(r.config?.yaw_deg || 0) || 0) * 10) / 10;
       const speedMph = Math.round(parseFloat(r.config?.speed_mph || 70) || 70);
+      const speedKey = speedKeyFromConfig(r.config);
+      const yawKey = yawKeyFromConfig(r.config);
       const windKey = windKeyFromConfig(r.config);
       return {
         run: r,
@@ -237,6 +260,8 @@ export function buildFacetIndex(completedRuns, parts) {
         stanceKey: stKey,
         yawDeg,
         speedMph,
+        speedKey,
+        yawKey,
         windKey,
         preset: r.preset || 'quick_aero',
         presetTier: pInfo.tier,
@@ -247,7 +272,40 @@ export function buildFacetIndex(completedRuns, parts) {
       };
     });
 
-  // Collect all wind/yaw conditions present in completed runs (70 mph 0° calm first, then 70 mph yaws, then alternate speeds)
+  // Collect all speeds present in completed runs (highest speed first, e.g. 70, 50, 20 mph)
+  const speedKeys = new Set();
+  const yawKeys = new Set();
+  for (const rec of records) {
+    speedKeys.add(rec.speedKey);
+    yawKeys.add(rec.yawKey);
+  }
+  const speedOptions = Array.from(speedKeys)
+    .sort((a, b) => parseFloat(b) - parseFloat(a))
+    .map(key => ({
+      id: key,
+      speedMph: parseFloat(key),
+      label: speedLabelFromKey(key),
+    }));
+
+  // Collect all crosswind yaw angles present in completed runs (0° first, then ascending |yaw|, + before -)
+  const yawOptions = Array.from(yawKeys)
+    .sort((a, b) => {
+      const ya = parseFloat(a) || 0;
+      const yb = parseFloat(b) || 0;
+      if (Math.abs(ya) !== Math.abs(yb)) return Math.abs(ya) - Math.abs(yb);
+      return yb - ya; // +10° before -10°, +20° before -20°
+    })
+    .map(key => {
+      const yawDeg = parseFloat(key) || 0;
+      return {
+        id: key,
+        yawDeg,
+        isYawed: Math.abs(yawDeg) >= 0.05,
+        label: yawLabelFromKey(key),
+      };
+    });
+
+  // Collect all wind/yaw conditions present in completed runs (legacy combined list)
   const windKeys = new Set();
   for (const rec of records) windKeys.add(rec.windKey);
   const windOptions = Array.from(windKeys)
@@ -305,7 +363,7 @@ export function buildFacetIndex(completedRuns, parts) {
     groupBuckets.get(g.id).sort((a, b) => a.label.localeCompare(b.label));
   }
 
-  return { partsById, records, groupBuckets, windOptions };
+  return { partsById, records, groupBuckets, speedOptions, yawOptions, windOptions };
 }
 
 /**
@@ -313,16 +371,20 @@ export function buildFacetIndex(completedRuns, parts) {
  *   selectedStance: null (unconstrained, defaults to 'stock' for exact match) OR specific stanceKey
  *   selectedPartIds: Set<string>
  *   tierFilter: 'all' | preset string
- *   windFilter: 'all' | windKey string (e.g. '70_0', '70_10', '70_-10', '70_20', '50_45', '20_0')
+ *   speedFilter: 'all' | speedKey string (e.g. '70', '50', '20')
+ *   yawFilter: 'all' | yawKey string (e.g. '0', '10', '-10', '20', '-20', '45')
  */
-export function evaluateFacetState(index, { selectedStance = null, selectedPartIds = new Set(), tierFilter = 'all', windFilter = 'all' } = {}) {
+export function evaluateFacetState(index, {
+  selectedStance = null,
+  selectedPartIds = new Set(),
+  tierFilter = 'all',
+  speedFilter = 'all',
+  yawFilter = 'all',
+  windFilter = 'all',
+} = {}) {
   const tierPool = tierFilter === 'all'
     ? index.records
     : index.records.filter(rec => rec.preset === tierFilter);
-
-  const pool = windFilter === 'all'
-    ? tierPool
-    : tierPool.filter(rec => rec.windKey === windFilter);
 
   const matchesSelection = (rec, stanceKey, partSet) => {
     if (stanceKey && rec.stanceKey !== stanceKey) return false;
@@ -332,18 +394,43 @@ export function evaluateFacetState(index, { selectedStance = null, selectedPartI
     return true;
   };
 
-  // Live Wind / Yaw options evaluated against the current stance + parts + mesh tier
-  const allWindCompatibleCount = tierPool.filter(rec => matchesSelection(rec, selectedStance, selectedPartIds)).length;
-  const windOptions = (index.windOptions || []).map(w => {
-    const isSelected = windFilter === w.id;
-    const matching = tierPool.filter(rec => rec.windKey === w.id && matchesSelection(rec, selectedStance, selectedPartIds));
+  // Cross-filter Speed against current Yaw + Stance + Parts + Tier
+  const yawFilteredTierPool = yawFilter === 'all'
+    ? tierPool
+    : tierPool.filter(rec => rec.yawKey === yawFilter);
+  const allSpeedCompatibleCount = yawFilteredTierPool.filter(rec => matchesSelection(rec, selectedStance, selectedPartIds)).length;
+  const speedOptions = (index.speedOptions || []).map(s => {
+    const isSelected = speedFilter === s.id;
+    const matching = yawFilteredTierPool.filter(rec => rec.speedKey === s.id && matchesSelection(rec, selectedStance, selectedPartIds));
     return {
-      ...w,
+      ...s,
       selected: isSelected,
       available: isSelected || matching.length > 0,
       runCount: matching.length,
     };
   });
+
+  // Cross-filter Yaw against current Speed + Stance + Parts + Tier
+  const speedFilteredTierPool = speedFilter === 'all'
+    ? tierPool
+    : tierPool.filter(rec => rec.speedKey === speedFilter);
+  const allYawCompatibleCount = speedFilteredTierPool.filter(rec => matchesSelection(rec, selectedStance, selectedPartIds)).length;
+  const yawOptions = (index.yawOptions || []).map(y => {
+    const isSelected = yawFilter === y.id;
+    const matching = speedFilteredTierPool.filter(rec => rec.yawKey === y.id && matchesSelection(rec, selectedStance, selectedPartIds));
+    return {
+      ...y,
+      selected: isSelected,
+      available: isSelected || matching.length > 0,
+      runCount: matching.length,
+    };
+  });
+
+  // Final active pool after Tier + Speed + Yaw (plus optional legacy windFilter)
+  let pool = tierPool;
+  if (speedFilter !== 'all') pool = pool.filter(rec => rec.speedKey === speedFilter);
+  if (yawFilter !== 'all') pool = pool.filter(rec => rec.yawKey === yawFilter);
+  if (windFilter !== 'all') pool = pool.filter(rec => rec.windKey === windFilter);
 
   // All runs compatible with current selection (superset of selected parts + matching stance)
   const compatibleRuns = pool.filter(rec => matchesSelection(rec, selectedStance, selectedPartIds));
@@ -430,7 +517,9 @@ export function evaluateFacetState(index, { selectedStance = null, selectedPartI
     exactRuns,
     uniqueCompatibleBuilds,
     columns,
-    windOptions,
-    allWindCompatibleCount,
+    speedOptions,
+    allSpeedCompatibleCount,
+    yawOptions,
+    allYawCompatibleCount,
   };
 }

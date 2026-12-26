@@ -10,10 +10,11 @@ import {
   normalizeStanceObj,
   presetInfo,
   shortPartName,
+  speedLabelFromKey,
   stanceKeyFromConfig,
   stanceLabelFromKey,
-  windLabelFromKey,
-} from './faceted.js?v=11';
+  yawLabelFromKey,
+} from './faceted.js?v=12';
 import { analyzeWeightBalanceClient } from './stability_client.js';
 
 const el = (id) => document.getElementById(id);
@@ -50,7 +51,8 @@ const state = {
   facetStance: null,
   facetPartIds: new Set(),
   facetTier: 'all',
-  facetWind: 'all',
+  facetSpeed: 'all',
+  facetYaw: 'all',
   facetSelectedRunId: null,
   pinnedRunIds: [],
   // Active Run Inspection
@@ -169,37 +171,72 @@ function renderFacetConfigurator() {
     selectedStance: state.facetStance,
     selectedPartIds: state.facetPartIds,
     tierFilter: state.facetTier,
-    windFilter: state.facetWind,
+    speedFilter: state.facetSpeed,
+    yawFilter: state.facetYaw,
   });
 
   document.querySelectorAll('#facet-tier-pills .facet-tier-btn').forEach(btn => {
     btn.classList.toggle('active', btn.dataset.tier === state.facetTier);
   });
 
-  // Dynamic Wind / Yaw Condition Filter Bar (grayed out when current build has no runs at that yaw/speed)
+  // Dynamic Speed + Crosswind Yaw Faceted Filter Rows
   const windBar = el('facet-wind-bar');
   if (windBar) {
-    const allBtn = `
-      <button type="button" class="facet-wind-btn is-all${state.facetWind === 'all' ? ' active' : ''}" data-wind="all">
-        <span>All Wind / Yaw</span>
-        <span class="facet-wind-cnt">${evalState.allWindCompatibleCount}</span>
+    const allSpeedBtn = `
+      <button type="button" class="facet-wind-btn is-all${state.facetSpeed === 'all' ? ' active' : ''}" data-speed="all">
+        <span>All Speeds</span>
+        <span class="facet-wind-cnt">${evalState.allSpeedCompatibleCount}</span>
       </button>
     `;
-    const windBtns = (evalState.windOptions || []).map(w => `
+    const speedBtns = (evalState.speedOptions || []).map(s => `
       <button type="button"
-        class="facet-wind-btn${w.selected ? ' active' : ''}${!w.available ? ' disabled' : ''}"
-        data-wind="${w.id}"
-        title="${w.available ? `${w.runCount} compatible run${w.runCount === 1 ? '' : 's'} at ${w.label}` : `Not tested at ${w.label} for current build`}"
-        ${!w.available ? 'disabled' : ''}>
-        <span>${w.isYawed ? '🌬 ' : ''}${w.label}</span>
-        <span class="facet-wind-cnt">${w.available ? w.runCount : '—'}</span>
+        class="facet-wind-btn speed-btn${s.selected ? ' active' : ''}${!s.available ? ' disabled' : ''}"
+        data-speed="${s.id}"
+        title="${s.available ? `${s.runCount} compatible run${s.runCount === 1 ? '' : 's'} at ${s.label}` : `Not tested at ${s.label} for current selection`}"
+        ${!s.available ? 'disabled' : ''}>
+        <span>${s.label}</span>
+        <span class="facet-wind-cnt">${s.available ? s.runCount : '—'}</span>
       </button>
     `).join('');
-    windBar.innerHTML = `<span class="facet-wind-label">Wind / Yaw:</span>${allBtn}${windBtns}`;
-    windBar.querySelectorAll('.facet-wind-btn:not(:disabled)').forEach(btn => {
+
+    const allYawBtn = `
+      <button type="button" class="facet-wind-btn is-all${state.facetYaw === 'all' ? ' active' : ''}" data-yaw="all">
+        <span>All Yaw</span>
+        <span class="facet-wind-cnt">${evalState.allYawCompatibleCount}</span>
+      </button>
+    `;
+    const yawBtns = (evalState.yawOptions || []).map(y => `
+      <button type="button"
+        class="facet-wind-btn${y.selected ? ' active' : ''}${!y.available ? ' disabled' : ''}"
+        data-yaw="${y.id}"
+        title="${y.available ? `${y.runCount} compatible run${y.runCount === 1 ? '' : 's'} at ${y.label}` : `Not tested at ${y.label} for current selection`}"
+        ${!y.available ? 'disabled' : ''}>
+        <span>${y.isYawed ? '🌬 ' : ''}${y.label}</span>
+        <span class="facet-wind-cnt">${y.available ? y.runCount : '—'}</span>
+      </button>
+    `).join('');
+
+    windBar.innerHTML = `
+      <div class="facet-wind-row">
+        <span class="facet-wind-label">Speed:</span>${allSpeedBtn}${speedBtns}
+      </div>
+      <div class="facet-wind-row">
+        <span class="facet-wind-label">Crosswind Yaw:</span>${allYawBtn}${yawBtns}
+      </div>
+    `;
+    windBar.querySelectorAll('[data-speed]:not(:disabled)').forEach(btn => {
       btn.addEventListener('click', () => {
-        const next = btn.dataset.wind;
-        state.facetWind = (next !== 'all' && state.facetWind === next) ? 'all' : next;
+        const next = btn.dataset.speed;
+        state.facetSpeed = (next !== 'all' && state.facetSpeed === next) ? 'all' : next;
+        state.facetSelectedRunId = null;
+        unlockBuildTabs();
+        renderFacetConfigurator();
+      });
+    });
+    windBar.querySelectorAll('[data-yaw]:not(:disabled)').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const next = btn.dataset.yaw;
+        state.facetYaw = (next !== 'all' && state.facetYaw === next) ? 'all' : next;
         state.facetSelectedRunId = null;
         unlockBuildTabs();
         renderFacetConfigurator();
@@ -209,8 +246,11 @@ function renderFacetConfigurator() {
 
   // Breadcrumb strip
   const crumbs = ['<span class="facet-base-pill">Base Truck</span>'];
-  if (state.facetWind !== 'all') {
-    crumbs.push(`<button type="button" class="facet-crumb wind-crumb" data-remove-wind="1">🌬 ${windLabelFromKey(state.facetWind)} <span>×</span></button>`);
+  if (state.facetSpeed !== 'all') {
+    crumbs.push(`<button type="button" class="facet-crumb speed-crumb" data-remove-speed="1">⚡ ${speedLabelFromKey(state.facetSpeed)} <span>×</span></button>`);
+  }
+  if (state.facetYaw !== 'all') {
+    crumbs.push(`<button type="button" class="facet-crumb wind-crumb" data-remove-yaw="1">🌬 ${yawLabelFromKey(state.facetYaw)} <span>×</span></button>`);
   }
   if (state.facetStance) {
     crumbs.push(`<button type="button" class="facet-crumb" data-remove-stance="1">${stanceLabelFromKey(state.facetStance)} <span>×</span></button>`);
@@ -219,16 +259,23 @@ function renderFacetConfigurator() {
     const p = state.partsById.get(pid);
     crumbs.push(`<button type="button" class="facet-crumb" data-remove-part="${pid}">${shortPartName(p?.name || pid)} <span>×</span></button>`);
   }
-  if (state.facetPartIds.size === 0 && !state.facetStance && state.facetWind === 'all') {
-    crumbs.push(`<span class="hint">Showing all ${evalState.pool.length} wind-tunnel runs — click any wind/yaw pill, accessory, or lift/tire box below to filter</span>`);
+  if (state.facetPartIds.size === 0 && !state.facetStance && state.facetSpeed === 'all' && state.facetYaw === 'all') {
+    crumbs.push(`<span class="hint">Showing all ${evalState.pool.length} wind-tunnel runs — click any speed, crosswind yaw, accessory, or lift/tire box below to filter</span>`);
   } else {
     crumbs.push(`<span class="hint">${evalState.compatibleRuns.length} compatible run${evalState.compatibleRuns.length === 1 ? '' : 's'}</span>`);
   }
   activeStrip.innerHTML = crumbs.join('');
 
-  activeStrip.querySelectorAll('[data-remove-wind]').forEach(btn => {
+  activeStrip.querySelectorAll('[data-remove-speed]').forEach(btn => {
     btn.addEventListener('click', () => {
-      state.facetWind = 'all';
+      state.facetSpeed = 'all';
+      state.facetSelectedRunId = null;
+      renderFacetConfigurator();
+    });
+  });
+  activeStrip.querySelectorAll('[data-remove-yaw]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      state.facetYaw = 'all';
       state.facetSelectedRunId = null;
       renderFacetConfigurator();
     });
@@ -432,7 +479,7 @@ function renderFacetConfigurator() {
       });
     });
   } else {
-    matchBanner.innerHTML = `<div class="facet-match-banner subset"><div class="facet-match-title">No runs match this Mesh Tier + Wind/Yaw filter. Switch to "All Wind / Yaw" or click Reset to Stock.</div></div>`;
+    matchBanner.innerHTML = `<div class="facet-match-banner subset"><div class="facet-match-title">No runs match this Mesh Tier + Speed + Crosswind filter. Switch to "All Speeds / All Yaw" or click Reset to Stock.</div></div>`;
   }
 
   // 6 Grouped Column Boxes
@@ -1811,7 +1858,8 @@ function bindEvents() {
     state.facetStance = null;
     state.facetPartIds.clear();
     state.facetTier = 'all';
-    state.facetWind = 'all';
+    state.facetSpeed = 'all';
+    state.facetYaw = 'all';
     state.facetSelectedRunId = null;
     renderFacetConfigurator();
   });
