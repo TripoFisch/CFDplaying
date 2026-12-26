@@ -206,9 +206,14 @@ function renderFacetConfigurator() {
 
   // Live Configurator Stage (Visual Truck Preview + KPIs + Direct 3D Launch + Add to Compare)
   const stockByTier = new Map();
+  const stockByCond = new Map();
   for (const r of index.records) {
     if (r.modIds.length === 0 && r.stanceKey === 'stock' && r.run.metrics?.drag_n != null) {
-      stockByTier.set(r.preset, r.run);
+      const condKey = `${r.preset}|${Math.round(r.speedMph)}|${Math.round(r.yawDeg)}`;
+      if (!stockByCond.has(condKey)) stockByCond.set(condKey, r.run);
+      if (Math.abs(r.yawDeg) < 0.5 && Math.abs(r.speedMph - 70) < 1 && !stockByTier.has(r.preset)) {
+        stockByTier.set(r.preset, r.run);
+      }
     }
   }
   const refMpg = parseFloat(el('multi-ref-mpg')?.value || '21.0');
@@ -218,9 +223,11 @@ function renderFacetConfigurator() {
     let activeRec = evalState.exactRuns.find(r => r.id === state.facetSelectedRunId) || evalState.exactRuns[0];
     state.facetSelectedRunId = activeRec.id;
     const m = activeRec.run.metrics || {};
-    const tierBase = stockByTier.get(activeRec.preset) || stockByTier.get('quick_aero') || state.runs[0];
+    const condKey = `${activeRec.preset}|${Math.round(activeRec.speedMph)}|${Math.round(activeRec.yawDeg)}`;
+    const tierBase = stockByCond.get(condKey) || stockByTier.get(activeRec.preset) || stockByTier.get('eng_aero') || stockByTier.get('quick_aero') || state.runs[0];
+    const calmBase = stockByTier.get(activeRec.preset) || stockByTier.get('eng_aero') || stockByTier.get('quick_aero') || state.runs[0];
     const baseDrag = tierBase?.metrics?.drag_n || 0;
-    const baseGal = tierBase?.metrics?.aero_gal_per_100mi || 0;
+    const baseGal = calmBase?.metrics?.aero_gal_per_100mi || 0;
     const isStockBuild = activeRec.modIds.length === 0 && activeRec.stanceKey === 'stock';
     const dDrag = isStockBuild ? 0 : (baseDrag ? (m.drag_n - baseDrag) : 0);
     const dPct = isStockBuild ? 0 : (baseDrag ? (100 * dDrag / baseDrag) : 0);
@@ -231,6 +238,8 @@ function renderFacetConfigurator() {
     // Keep Tab 3 & Tab 4 automatically synchronized with the active configured build!
     state.activeRunId = activeRec.id;
     state.wbRunId = activeRec.id;
+
+    const sgn = (v, d = 1) => `${v > 0 ? '+' : ''}${v.toFixed(d)}`;
 
     const tierBtns = evalState.exactRuns.length > 1
       ? `<div class="facet-tier-pills" style="margin-top:4px;"><span class="hint" style="margin-right:4px;align-self:center;">Run / Wind:</span>` +
@@ -246,10 +255,11 @@ function renderFacetConfigurator() {
     const isYawed = Math.abs(activeYaw) >= 0.5;
     const sideForceLbf = m.side_force_n != null ? Math.abs(m.side_force_n * 0.224809) : null;
     // Compute SAE J1252-style wind-averaged MPG if both 0° calm and ~10° crosswind exist for this build!
-    const calmMatch = evalState.exactRuns.find(er => Math.abs(er.yawDeg) < 0.5 && er.preset === activeRec.preset) || evalState.exactRuns.find(er => Math.abs(er.yawDeg) < 0.5);
-    const yaw10Match = evalState.exactRuns.find(er => Math.abs(Math.abs(er.yawDeg) - 10) <= 2.5);
+    const calmMatch = evalState.exactRuns.find(er => Math.abs(er.yawDeg) < 0.5 && Math.abs(er.speedMph - 70) < 1 && er.preset === activeRec.preset)
+      || evalState.exactRuns.find(er => Math.abs(er.yawDeg) < 0.5 && Math.abs(er.speedMph - 70) < 1);
+    const yaw10Match = evalState.exactRuns.find(er => Math.abs(Math.abs(er.yawDeg) - 10) <= 2.5 && Math.abs(er.speedMph - 70) < 1);
     let windAvgSub = isStockBuild ? 'Reference baseline' : `${sgn(dMpg, 2)} MPG vs stock`;
-    if (calmMatch && yaw10Match && !isYawed) {
+    if (calmMatch && yaw10Match && !isYawed && Math.abs(activeRec.speedMph - 70) < 1) {
       const g0 = calmMatch.run.metrics?.aero_gal_per_100mi || 0;
       const g10 = yaw10Match.run.metrics?.aero_gal_per_100mi || 0;
       const gAvg = 0.55 * g0 + 0.45 * g10;
@@ -262,7 +272,6 @@ function renderFacetConfigurator() {
       ? `<div class="facet-parts-chips">${mountedNames.map(n => `<span class="facet-part-chip">${n}</span>`).join('')}</div>`
       : '';
 
-    const sgn = (v, d = 1) => `${v > 0 ? '+' : ''}${v.toFixed(d)}`;
     const dragCls = isStockBuild ? '' : (dDrag <= 0 ? 'kpi-good' : 'kpi-bad');
     const mpgCls = isStockBuild ? '' : (dMpg >= 0 ? 'kpi-good' : 'kpi-bad');
 
@@ -278,7 +287,7 @@ function renderFacetConfigurator() {
               <span class="hint" style="text-transform:uppercase;font-weight:800;letter-spacing:0.5px;">Selected Build</span>
               <span class="tier-badge ${presetInfo(activeRec.preset).cls}">${activeRec.presetShort}</span>
               ${isYawed ? `<span class="badge badge-warn">Crosswind ${activeYaw > 0 ? '+' : ''}${activeYaw.toFixed(0)}°</span>` : ''}
-              ${activeRec.run.metrics?.cell_count ? `<span class="hint">${(activeRec.run.metrics.cell_count / 1e6).toFixed(1)}M cells · ${activeRec.run.config?.speed_mph ?? 70} mph</span>` : ''}
+              ${activeRec.run.metrics?.cell_count ? `<span class="hint">${(activeRec.run.metrics.cell_count / 1e6).toFixed(1)}M cells · ${activeRec.speedMph} mph</span>` : ''}
             </div>
             <div class="facet-match-title" style="font-size:18px;margin-top:3px;">${activeRec.title}</div>
             ${partsChipsHtml}
@@ -287,7 +296,7 @@ function renderFacetConfigurator() {
 
           <div class="config-stage-kpis">
             <div class="config-mini-kpi">
-              <div class="lbl">Aero Drag @ 70 mph</div>
+              <div class="lbl">Aero Drag @ ${activeRec.speedMph} mph</div>
               <div class="val ${dragCls}">${m.drag_n?.toFixed(1) ?? '—'} N</div>
               <div class="sub">${isStockBuild ? 'Stock Baseline' : `${sgn(dDrag, 1)} N (${sgn(dPct, 1)}%) vs stock`}</div>
             </div>
@@ -304,7 +313,7 @@ function renderFacetConfigurator() {
             <div class="config-mini-kpi">
               <div class="lbl">Aero Power</div>
               <div class="val">${m.aero_power_hp?.toFixed(1) ?? '—'} HP</div>
-              <div class="sub">${m.aero_power_kw?.toFixed(1) ?? '—'} kW at 70 mph</div>
+              <div class="sub">${m.aero_power_kw?.toFixed(1) ?? '—'} kW at ${activeRec.speedMph} mph</div>
             </div>
           </div>
 
@@ -438,15 +447,17 @@ async function renderPinTrayAndCompare() {
   // Lazy-load detail.json for pinned builds in parallel (for part breakdown, slices & acoustics)
   await Promise.all(state.pinnedRunIds.map(id => ensureRunDetail(id)));
 
-  // Always compute ΔDrag & Est. MPG against each run's tier-matched Stock Base Truck (no giant dropdown!)
+  // Always compute ΔDrag & Est. MPG against each run's tier-matched 70 mph 0° Stock Base Truck (no giant dropdown!)
   const stockByTier = new Map();
   for (const r of state.runs) {
     const mods = (r.part_ids || []).filter(id => state.partsById.get(id)?.role !== 'base' && id !== '2dba0a5255');
-    if (mods.length === 0 && stanceKeyFromConfig(r.config) === 'stock' && r.metrics?.drag_n != null) {
-      stockByTier.set(r.preset, r);
+    const spd = parseFloat(r.config?.speed_mph ?? 70) || 70;
+    const yaw = parseFloat(r.config?.yaw_deg ?? 0) || 0;
+    if (mods.length === 0 && stanceKeyFromConfig(r.config) === 'stock' && r.metrics?.drag_n != null && Math.abs(yaw) < 0.5 && Math.abs(spd - 70) < 1) {
+      if (!stockByTier.has(r.preset)) stockByTier.set(r.preset, r);
     }
   }
-  const primaryStock = stockByTier.get('quick_aero') || stockByTier.get('eng_aero') || state.runs[0];
+  const primaryStock = stockByTier.get('eng_aero') || stockByTier.get('quick_aero') || state.runs[0];
   const refMpg = parseFloat(el('multi-ref-mpg')?.value || '21.0');
   const refGal100 = 100.0 / refMpg;
 
