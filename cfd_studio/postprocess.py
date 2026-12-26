@@ -264,6 +264,14 @@ def _render_2d_slice(
 
     x = pts[:, axis_h]
     y = pts[:, axis_v]
+    vals = np.nan_to_num(vals, nan=0.0, posinf=vmax, neginf=vmin)
+    # Filter degenerate/zero-area or non-finite triangles so Matplotlib TriContourGenerator never hangs in C++
+    f0, f1, f2 = faces[:, 0], faces[:, 1], faces[:, 2]
+    area2 = np.abs((x[f1] - x[f0]) * (y[f2] - y[f0]) - (x[f2] - x[f0]) * (y[f1] - y[f0]))
+    good = np.isfinite(area2) & (area2 > 1e-10)
+    faces = faces[good]
+    if len(faces) < 1:
+        return False
     triang = mtri.Triangulation(x, y, faces)
 
     fig, ax = plt.subplots(figsize=(11, 5.2), dpi=160)

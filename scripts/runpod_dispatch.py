@@ -709,6 +709,7 @@ def main() -> None:
     parser.add_argument("--max-hours", type=float, default=11.0, help="RunPod-side stopAt safety cap in hours")
     parser.add_argument("--include-ultimate", action="store_true", help="Also let RunPod pods claim ULTIMATE jobs")
     parser.add_argument("--reuse-existing", action="store_true", help="Attach to already-running truckcfd-cpu-* pods before creating new ones")
+    parser.add_argument("--only-pod-id", help="Attach exclusively to a single existing truckcfd-cpu-* pod ID")
     args = parser.parse_args()
 
     api_key = _get_api_key(args.api_key, args.api_key_file)
@@ -726,7 +727,10 @@ def main() -> None:
     _SSH_IDENTITY[:] = ["-i", privkey]
     pod_ids: list[str] = []
     try:
-        if args.reuse_existing:
+        if args.only_pod_id:
+            pod_ids.append(args.only_pod_id)
+            print(f"[runpod] Attaching exclusively to existing pod {args.only_pod_id}", flush=True)
+        elif args.reuse_existing:
             _, existing = list_all_pods_gql(api_key)
             for p in existing:
                 if str(p.get("name") or "").startswith(POD_NAME_PREFIX) and p.get("desiredStatus") == "RUNNING":
