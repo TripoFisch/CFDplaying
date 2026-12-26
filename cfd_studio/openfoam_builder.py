@@ -383,10 +383,12 @@ def build_openfoam_case(
         # Filter probes above z_floor
         probes = [p for p in probes if p["pos"][2] > dom_zmin + 0.05]
     else:
-        dom_xmin = round(float(all_bounds_min[0]) - 2.2 * truck_L, 3)
-        dom_xmax = round(float(all_bounds_max[0]) + 4.2 * truck_L, 3)
-        dom_ymin = round(float(all_bounds_min[1]) - 2.4 * truck_W, 3)
-        dom_ymax = round(float(all_bounds_max[1]) + 2.4 * truck_W, 3)
+        char_L = max(truck_L, min(truck_W, 4.8))
+        side_pad = max(2.4 * min(truck_W, 2.5), 1.45 * truck_W)
+        dom_xmin = round(float(all_bounds_min[0]) - 2.2 * char_L, 3)
+        dom_xmax = round(float(all_bounds_max[0]) + 4.2 * char_L, 3)
+        dom_ymin = round(float(all_bounds_min[1]) - side_pad, 3)
+        dom_ymax = round(float(all_bounds_max[1]) + side_pad, 3)
         dom_zmin = 0.0
         dom_zmax = round(max(float(all_bounds_max[2]) * 3.8, 6.5), 3)
 
@@ -513,9 +515,11 @@ boundary
         }}"""
         )
 
-    # Refinement boxes
-    wake_min = (round(float(all_bounds_min[0]) - 0.6 * truck_L, 3), round(float(all_bounds_min[1]) - 0.65 * truck_W, 3), dom_zmin)
-    wake_max = (round(float(all_bounds_max[0]) + 2.2 * truck_L, 3), round(float(all_bounds_max[1]) + 0.65 * truck_W, 3), round(float(all_bounds_max[2]) + 0.8 * truck_H, 3))
+    # Refinement boxes (scale downstream wake by max(truck_L, min(truck_W, 4.8)) for 90°/135°/180° yaw!)
+    wake_L = max(truck_L, min(truck_W, 4.8))
+    wake_W_pad = max(0.65 * min(truck_W, 2.5), 0.45 * truck_W)
+    wake_min = (round(float(all_bounds_min[0]) - 0.6 * wake_L, 3), round(float(all_bounds_min[1]) - wake_W_pad, 3), dom_zmin)
+    wake_max = (round(float(all_bounds_max[0]) + 2.2 * wake_L, 3), round(float(all_bounds_max[1]) + wake_W_pad, 3), round(float(all_bounds_max[2]) + 0.8 * truck_H, 3))
 
     near_min = (round(float(all_bounds_min[0]) - 0.25 * truck_L, 3), round(float(all_bounds_min[1]) - 0.30 * truck_W, 3), dom_zmin)
     near_max = (round(float(all_bounds_max[0]) + 0.65 * truck_L, 3), round(float(all_bounds_max[1]) + 0.30 * truck_W, 3), round(float(all_bounds_max[2]) + 0.35 * truck_H, 3))

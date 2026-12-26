@@ -1248,14 +1248,82 @@ input:focus, select:focus { outline: none; border-color: var(--accent); }
   font-weight: 700;
 }
 .facet-wind-bars {
+  display: grid;
+  grid-template-columns: 248px minmax(0, 1fr);
+  gap: 14px;
+  align-items: center;
+  margin-top: 10px;
+  padding: 10px 12px;
+  background: rgba(9, 13, 22, 0.78);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+@media (max-width: 820px) {
+  .facet-wind-bars { grid-template-columns: 1fr; }
+}
+.wind-compass-wrap {
   display: flex;
   flex-direction: column;
-  gap: 7px;
-  margin-top: 10px;
-  padding: 9px 11px;
-  background: rgba(9, 13, 22, 0.72);
-  border: 1px solid var(--border);
-  border-radius: 9px;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+}
+.wind-compass-svg {
+  width: 240px;
+  height: 240px;
+  overflow: visible;
+  user-select: none;
+}
+.wc-node {
+  cursor: pointer;
+  transition: opacity 0.15s;
+}
+.wc-node.disabled {
+  opacity: 0.24;
+  cursor: not-allowed;
+}
+.wc-node:not(.disabled):hover .wc-pill-bg {
+  stroke: #fbbf24;
+  fill: rgba(245, 158, 11, 0.28);
+}
+.wc-node.active .wc-pill-bg {
+  fill: #f59e0b;
+  stroke: #fef3c7;
+  stroke-width: 1.5;
+}
+.wc-node.active .wc-pill-txt {
+  fill: #090d16;
+  font-weight: 800;
+}
+.wc-node.active .wc-arrow {
+  stroke: #fbbf24;
+  fill: #fbbf24;
+}
+.wc-node.is-calm.active .wc-pill-bg {
+  fill: #38bdf8;
+  stroke: #e0f2fe;
+}
+.wc-node.is-calm.active .wc-arrow {
+  stroke: #38bdf8;
+  fill: #38bdf8;
+}
+.wind-controls-col {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+.wind-ctrl-block {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.wind-ctrl-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
 }
 .facet-wind-row {
   display: flex;
@@ -1267,9 +1335,16 @@ input:focus, select:focus { outline: none; border-color: var(--accent); }
   font-size: 11px;
   font-weight: 800;
   text-transform: uppercase;
-  letter-spacing: 0.4px;
+  letter-spacing: 0.45px;
   color: #94a3b8;
-  min-width: 102px;
+}
+.wind-active-readout {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #fde68a;
+}
+.wind-active-readout.is-all {
+  color: #7dd3fc;
 }
 .facet-wind-btn.speed-btn:hover:not(:disabled) {
   border-color: #38bdf8;

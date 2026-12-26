@@ -14,7 +14,7 @@ import {
   stanceKeyFromConfig,
   stanceLabelFromKey,
   yawLabelFromKey,
-} from './faceted.js?v=12';
+} from './faceted.js?v=13';
 import { analyzeWeightBalanceClient } from './stability_client.js';
 
 const el = (id) => document.getElementById(id);
@@ -160,6 +160,166 @@ function togglePinRun(runId) {
   renderPinTrayAndCompare();
 }
 
+function buildTruckWindCompassSvg(yawOptions, activeYawKey) {
+  const cx = 130, cy = 130;
+  const ringR = 80;
+  const pillR = 108;
+  const pt = (deg, r) => {
+    const rad = (deg - 90) * Math.PI / 180;
+    return [cx + r * Math.cos(rad), cy + r * Math.sin(rad)];
+  };
+
+  // Compute non-overlapping visual label angles around the perimeter (exact arrows remain at true deg!)
+  const items = (yawOptions || []).map(y => {
+    let deg = Number(y.yawDeg) || 0;
+    if (deg <= -180) deg += 360;
+    if (deg > 180) deg -= 360;
+    return { ...y, trueDeg: deg, dispDeg: deg };
+  });
+  const minSep = 25;
+  for (let iter = 0; iter < 18; iter++) {
+    for (let i = 0; i < items.length; i++) {
+      for (let j = i + 1; j < items.length; j++) {
+        let diff = items[j].dispDeg - items[i].dispDeg;
+        while (diff > 180) diff -= 360;
+        while (diff < -180) diff += 360;
+        if (Math.abs(diff) < minSep) {
+          const push = (minSep - Math.abs(diff)) * 0.52;
+          const dir = diff === 0 ? (items[j].trueDeg >= items[i].trueDeg ? 1 : -1) : Math.sign(diff);
+          // Keep 0° and 180° anchored close to cardinal poles when possible
+          const wi = (Math.abs(items[i].trueDeg) < 0.5 || Math.abs(Math.abs(items[i].trueDeg) - 180) < 0.5) ? 0.15 : 1.0;
+          const wj = (Math.abs(items[j].trueDeg) < 0.5 || Math.abs(Math.abs(items[j].trueDeg) - 180) < 0.5) ? 0.15 : 1.0;
+          const wSum = wi + wj;
+          items[i].dispDeg -= dir * push * (wi / wSum);
+          items[j].dispDeg += dir * push * (wj / wSum);
+        }
+      }
+    }
+  }
+
+  // Compass ticks every 15°, bold ticks every 45°
+  const ticks = [];
+  for (let a = 0; a < 360; a += 15) {
+    const major = a % 45 === 0;
+    const [x1, y1] = pt(a, ringR - (major ? 6 : 3));
+    const [x2, y2] = pt(a, ringR);
+    ticks.push(`<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="${major ? 'rgba(148,163,184,0.45)' : 'rgba(148,163,184,0.18)'}" stroke-width="${major ? 1.3 : 0.8}" />`);
+  }
+
+  // Active airflow streamlines sweeping across the truck along the selected bearing
+  let flowLines = '';
+  const activeItem = items.find(i => i.selected);
+  if (activeItem) {
+    const deg = activeItem.trueDeg;
+    const rad = (deg - 90) * Math.PI / 180;
+    // Wind blows FROM bearing `deg` TOWARD center (direction vector = -cos, -sin)
+    const vx = -Math.cos(rad), vy = -Math.sin(rad);
+    const px = -vy, py = vx; // perpendicular offset vector
+    const col = activeItem.isYawed ? '#f59e0b' : '#38bdf8';
+    flowLines = [-24, 0, 24].map(off => {
+      const sx = cx - vx * 72 + px * off;
+      const sy = cy - vy * 72 + py * off;
+      const ex = cx + vx * 62 + px * off;
+      const ey = cy + vy * 62 + py * off;
+      const ax = cx + vx * 48 + px * off;
+      const ay = cy + vy * 48 + py * off;
+      return `
+        <line x1="${sx.toFixed(1)}" y1="${sy.toFixed(1)}" x2="${ex.toFixed(1)}" y2="${ey.toFixed(1)}"
+              stroke="${col}" stroke-opacity="0.34" stroke-width="1.6" stroke-dasharray="4 4" />
+        <polygon points="${ex.toFixed(1)},${ey.toFixed(1)} ${(ax + px * 3.5).toFixed(1)},${(ay + py * 3.5).toFixed(1)} ${(ax - px * 3.5).toFixed(1)},${(ay - py * 3.5).toFixed(1)}"
+                 fill="${col}" fill-opacity="0.6" />
+      `;
+    }).join('');
+  }
+
+  // Clickable bearing nodes & inward arrows
+  const nodesHtml = items.map(it => {
+    const [tx, ty] = pt(it.trueDeg, ringR);
+    const [ax1, ay1] = pt(it.trueDeg, ringR - 4);
+    const [ax2, ay2] = pt(it.trueDeg, 56);
+    const rad = (it.trueDeg - 90) * Math.PI / 180;
+    const ux = -Math.cos(rad), uy = -Math.sin(rad); // inward unit vector
+    const px = -uy, py = ux;
+    const tipX = ax2, tipY = ay2;
+    const b1x = ax2 - ux * 6.5 + px * 3.4, b1y = ay2 - uy * 6.5 + py * 3.4;
+    const b2x = ax2 - ux * 6.5 - px * 3.4, b2y = ay2 - uy * 6.5 - py * 3.4;
+
+    const [bx, by] = pt(it.dispDeg, pillR);
+    const shortTxt = Math.abs(it.trueDeg) < 0.05
+      ? '0°'
+      : (Math.abs(Math.abs(it.trueDeg) - 180) < 0.5 ? '180°' : `${it.trueDeg > 0 ? '+' : ''}${Number.isInteger(it.trueDeg) ? it.trueDeg : it.trueDeg.toFixed(1)}°`);
+    const pillW = shortTxt.length >= 4 ? 36 : (shortTxt.length === 3 ? 31 : 24);
+    const cls = `wc-node${it.selected ? ' active' : ''}${!it.available ? ' disabled' : ''}${!it.isYawed ? ' is-calm' : ''}`;
+    const tipTitle = it.available
+      ? `${it.label} — ${it.runCount} compatible run${it.runCount === 1 ? '' : 's'} (click to ${it.selected ? 'clear' : 'filter'})`
+      : `${it.label} — not tested for current build/speed`;
+
+    return `
+      <g class="${cls}" ${it.available ? `data-yaw="${it.id}"` : ''} role="button" tabindex="${it.available ? 0 : -1}">
+        <title>${tipTitle}</title>
+        <line x1="${bx.toFixed(1)}" y1="${by.toFixed(1)}" x2="${tx.toFixed(1)}" y2="${ty.toFixed(1)}"
+              stroke="${it.selected ? (it.isYawed ? '#f59e0b' : '#38bdf8') : 'rgba(148,163,184,0.32)'}" stroke-width="${it.selected ? 1.5 : 0.9}" />
+        <line class="wc-arrow" x1="${ax1.toFixed(1)}" y1="${ay1.toFixed(1)}" x2="${ax2.toFixed(1)}" y2="${ay2.toFixed(1)}"
+              stroke="${it.available ? (it.isYawed ? '#fbbf24' : '#38bdf8') : '#475569'}" stroke-width="${it.selected ? 2.4 : 1.7}" stroke-linecap="round" />
+        <polygon class="wc-arrow" points="${tipX.toFixed(1)},${tipY.toFixed(1)} ${b1x.toFixed(1)},${b1y.toFixed(1)} ${b2x.toFixed(1)},${b2y.toFixed(1)}"
+                 fill="${it.available ? (it.isYawed ? '#fbbf24' : '#38bdf8') : '#475569'}" />
+        <rect class="wc-pill-bg" x="${(bx - pillW / 2).toFixed(1)}" y="${(by - 10).toFixed(1)}" width="${pillW}" height="20" rx="10"
+              fill="#111a2e" stroke="${it.available ? 'rgba(148,163,184,0.55)' : 'rgba(71,85,105,0.35)'}" stroke-width="1.1" />
+        <text class="wc-pill-txt" x="${bx.toFixed(1)}" y="${(by + 3.6).toFixed(1)}" text-anchor="middle"
+              font-size="10.2" font-weight="700" fill="${it.available ? '#f1f5f9' : '#64748b'}">${shortTxt}</text>
+      </g>
+    `;
+  }).join('');
+
+  return `
+    <svg class="wind-compass-svg" viewBox="0 0 260 260" aria-label="Interactive Truck Wind Bearing Compass">
+      <!-- Outer & inner compass rings -->
+      <circle cx="${cx}" cy="${cy}" r="${ringR}" fill="rgba(15,23,42,0.72)" stroke="rgba(148,163,184,0.28)" stroke-width="1.2" />
+      <circle cx="${cx}" cy="${cy}" r="50" fill="none" stroke="rgba(148,163,184,0.12)" stroke-width="1" stroke-dasharray="3 3" />
+      ${ticks.join('')}
+
+      <!-- Cardinal labels (DRV left / PASS right / HEAD top / TAIL bottom) -->
+      <text x="${cx}" y="63" text-anchor="middle" font-size="7.5" font-weight="800" fill="#64748b" letter-spacing="0.6">NOSE · 0°</text>
+      <text x="${cx}" y="203" text-anchor="middle" font-size="7.5" font-weight="700" fill="#475569" letter-spacing="0.5">TAIL · 180°</text>
+      <text x="61" y="${cy + 3}" text-anchor="middle" font-size="7.2" font-weight="700" fill="#475569">DRV</text>
+      <text x="199" y="${cy + 3}" text-anchor="middle" font-size="7.2" font-weight="700" fill="#475569">PASS</text>
+
+      <!-- Active wind streamlines -->
+      ${flowLines}
+
+      <!-- Top-Down Honda Ridgeline Vector Silhouette (Nose UP = 0°) -->
+      <g transform="translate(${cx},${cy})">
+        <!-- 4 Tires -->
+        <rect x="-20" y="-29" width="4" height="13" rx="1.5" fill="#1e293b" stroke="#475569" stroke-width="0.8" />
+        <rect x="16" y="-29" width="4" height="13" rx="1.5" fill="#1e293b" stroke="#475569" stroke-width="0.8" />
+        <rect x="-20" y="15" width="4" height="13" rx="1.5" fill="#1e293b" stroke="#475569" stroke-width="0.8" />
+        <rect x="16" y="15" width="4" height="13" rx="1.5" fill="#1e293b" stroke="#475569" stroke-width="0.8" />
+        <!-- Side Mirrors -->
+        <rect x="-22" y="-14" width="5" height="3.2" rx="1.2" fill="#94a3b8" />
+        <rect x="17" y="-14" width="5" height="3.2" rx="1.2" fill="#94a3b8" />
+        <!-- Main Truck Body -->
+        <path d="M -14,-39 Q 0,-43 14,-39 L 17,-33 L 17,36 Q 17,40 13,40 L -13,40 Q -17,40 -17,36 L -17,-33 Z"
+              fill="#334155" stroke="#94a3b8" stroke-width="1.2" />
+        <!-- Hood Lines -->
+        <path d="M -11,-36 L -9,-21 M 11,-36 L 9,-21" stroke="#64748b" stroke-width="0.8" opacity="0.7" />
+        <!-- Windshield -->
+        <path d="M -13,-20 L 13,-20 L 11,-10 L -11,-10 Z" fill="#0ea5e9" fill-opacity="0.32" stroke="#7dd3fc" stroke-width="0.9" />
+        <!-- Cab Roof + Sunroof -->
+        <rect x="-11" y="-10" width="22" height="18" rx="2" fill="#475569" stroke="#94a3b8" stroke-width="0.7" />
+        <rect x="-7" y="-7" width="14" height="7" rx="1.5" fill="#0f172a" stroke="#64748b" stroke-width="0.6" />
+        <!-- Pickup Bed -->
+        <rect x="-13" y="10" width="26" height="27" rx="1.5" fill="#1e293b" stroke="#64748b" stroke-width="0.8" />
+        <!-- Headlights -->
+        <rect x="-13" y="-39.5" width="5" height="2" rx="1" fill="#e0f2fe" opacity="0.85" />
+        <rect x="8" y="-39.5" width="5" height="2" rx="1" fill="#e0f2fe" opacity="0.85" />
+      </g>
+
+      <!-- Clickable Wind-Bearing Nodes -->
+      ${nodesHtml}
+    </svg>
+  `;
+}
+
 function renderFacetConfigurator() {
   const grid = el('facet-columns-grid');
   const activeStrip = el('facet-active-strip');
@@ -216,12 +376,30 @@ function renderFacetConfigurator() {
       </button>
     `).join('');
 
+    const activeYawOpt = (evalState.yawOptions || []).find(y => y.selected);
+    const activeReadout = activeYawOpt
+      ? `<span class="wind-active-readout">🌬 ${activeYawOpt.label} (${activeYawOpt.runCount} run${activeYawOpt.runCount === 1 ? '' : 's'})</span>`
+      : `<span class="wind-active-readout is-all">Showing All Wind Bearings (${evalState.allYawCompatibleCount})</span>`;
+
     windBar.innerHTML = `
-      <div class="facet-wind-row">
-        <span class="facet-wind-label">Speed:</span>${allSpeedBtn}${speedBtns}
+      <div class="wind-compass-wrap">
+        ${buildTruckWindCompassSvg(evalState.yawOptions, state.facetYaw)}
       </div>
-      <div class="facet-wind-row">
-        <span class="facet-wind-label">Crosswind Yaw:</span>${allYawBtn}${yawBtns}
+      <div class="wind-controls-col">
+        <div class="wind-ctrl-block">
+          <div class="wind-ctrl-head">
+            <span class="facet-wind-label">⚡ Road / Tunnel Speed</span>
+          </div>
+          <div class="facet-wind-row">${allSpeedBtn}${speedBtns}</div>
+        </div>
+        <div class="wind-ctrl-block">
+          <div class="wind-ctrl-head">
+            <span class="facet-wind-label">🌬 Wind Bearing (Yaw)</span>
+            ${activeReadout}
+          </div>
+          <div class="facet-wind-row">${allYawBtn}${yawBtns}</div>
+          <div class="hint" style="margin-top:2px;">Click any bearing arrow around the truck (or pill) to filter · +Yaw hits Passenger side, −Yaw hits Driver side · Click again to show all</div>
+        </div>
       </div>
     `;
     windBar.querySelectorAll('[data-speed]:not(:disabled)').forEach(btn => {
@@ -233,7 +411,7 @@ function renderFacetConfigurator() {
         renderFacetConfigurator();
       });
     });
-    windBar.querySelectorAll('[data-yaw]:not(:disabled)').forEach(btn => {
+    windBar.querySelectorAll('[data-yaw]:not(:disabled):not(.disabled)').forEach(btn => {
       btn.addEventListener('click', () => {
         const next = btn.dataset.yaw;
         state.facetYaw = (next !== 'all' && state.facetYaw === next) ? 'all' : next;

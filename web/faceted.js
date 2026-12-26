@@ -76,7 +76,10 @@ export function yawLabelFromKey(key) {
   const yawDeg = parseFloat(key) || 0;
   const yAbs = Math.abs(yawDeg);
   if (yAbs < 0.05) return '0° Calm';
+  if (Math.abs(yAbs - 180) < 0.5) return '180° Tailwind';
   const yTxt = `${yawDeg > 0 ? '+' : ''}${Number.isInteger(yawDeg) ? yawDeg.toFixed(0) : yawDeg.toFixed(1)}°`;
+  if (Math.abs(yAbs - 90) < 0.5) return `${yTxt} Broadside`;
+  if (yAbs > 105) return `${yTxt} Rear Qtr`;
   return yAbs >= 35 ? `${yTxt} Gust` : `${yTxt} Crosswind`;
 }
 
