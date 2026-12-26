@@ -56,6 +56,32 @@ export function stanceLabelFromKey(key) {
   return parts.join(' + ') || 'Stock Height · 29.6" Tires';
 }
 
+export function windKeyFromConfig(cfg) {
+  const spd = Math.round(parseFloat(cfg?.speed_mph ?? 70) || 70);
+  const rawYaw = Math.round((parseFloat(cfg?.yaw_deg ?? 0) || 0) * 10) / 10;
+  const yaw = Object.is(rawYaw, -0) || Math.abs(rawYaw) < 0.05 ? 0 : rawYaw;
+  return `${spd}_${yaw}`;
+}
+
+export function parseWindKey(key) {
+  const [sStr, yStr] = String(key || '70_0').split('_');
+  const speedMph = parseFloat(sStr) || 70;
+  const yawDeg = parseFloat(yStr) || 0;
+  return { speedMph, yawDeg };
+}
+
+export function windLabelFromKey(key) {
+  if (!key || key === 'all') return 'All Wind / Yaw';
+  const { speedMph, yawDeg } = parseWindKey(key);
+  const yAbs = Math.abs(yawDeg);
+  const yTxt = `${yawDeg > 0 ? '+' : ''}${Number.isInteger(yawDeg) ? yawDeg.toFixed(0) : yawDeg.toFixed(1)}°`;
+  if (yAbs < 0.05) {
+    return speedMph === 70 ? '0° Calm (70 mph)' : `0° Calm (${speedMph} mph)`;
+  }
+  const kind = yAbs >= 35 ? 'Gust' : 'Crosswind';
+  return speedMph === 70 ? `${yTxt} ${kind}` : `${yTxt} ${kind} (${speedMph} mph)`;
+}
+
 export function shortPartName(name = '') {
   let s = String(name).trim();
   const replacements = [
@@ -202,6 +228,7 @@ export function buildFacetIndex(completedRuns, parts) {
       const pInfo = presetInfo(r.preset);
       const yawDeg = Math.round((parseFloat(r.config?.yaw_deg || 0) || 0) * 10) / 10;
       const speedMph = Math.round(parseFloat(r.config?.speed_mph || 70) || 70);
+      const windKey = windKeyFromConfig(r.config);
       return {
         run: r,
         id: r.id,
@@ -210,12 +237,38 @@ export function buildFacetIndex(completedRuns, parts) {
         stanceKey: stKey,
         yawDeg,
         speedMph,
+        windKey,
         preset: r.preset || 'quick_aero',
         presetTier: pInfo.tier,
         presetShort: pInfo.short,
         title: canonicalBuildTitle(r, partsById),
         fullLabel: canonicalRunLabel(r, partsById, { includePreset: true }),
         buildKey: `${stKey}|${modIds.join(',')}`,
+      };
+    });
+
+  // Collect all wind/yaw conditions present in completed runs (70 mph 0° calm first, then 70 mph yaws, then alternate speeds)
+  const windKeys = new Set();
+  for (const rec of records) windKeys.add(rec.windKey);
+  const windOptions = Array.from(windKeys)
+    .sort((a, b) => {
+      const pa = parseWindKey(a);
+      const pb = parseWindKey(b);
+      const a70 = pa.speedMph === 70 ? 0 : 1;
+      const b70 = pb.speedMph === 70 ? 0 : 1;
+      if (a70 !== b70) return a70 - b70;
+      if (Math.abs(pa.yawDeg) !== Math.abs(pb.yawDeg)) return Math.abs(pa.yawDeg) - Math.abs(pb.yawDeg);
+      if (pa.yawDeg !== pb.yawDeg) return pb.yawDeg - pa.yawDeg; // +10° before -10°
+      return pa.speedMph - pb.speedMph;
+    })
+    .map(key => {
+      const { speedMph, yawDeg } = parseWindKey(key);
+      return {
+        id: key,
+        speedMph,
+        yawDeg,
+        isYawed: Math.abs(yawDeg) >= 0.05,
+        label: windLabelFromKey(key),
       };
     });
 
@@ -252,7 +305,7 @@ export function buildFacetIndex(completedRuns, parts) {
     groupBuckets.get(g.id).sort((a, b) => a.label.localeCompare(b.label));
   }
 
-  return { partsById, records, groupBuckets };
+  return { partsById, records, groupBuckets, windOptions };
 }
 
 /**
@@ -260,11 +313,16 @@ export function buildFacetIndex(completedRuns, parts) {
  *   selectedStance: null (unconstrained, defaults to 'stock' for exact match) OR specific stanceKey
  *   selectedPartIds: Set<string>
  *   tierFilter: 'all' | preset string
+ *   windFilter: 'all' | windKey string (e.g. '70_0', '70_10', '70_-10', '70_20', '50_45', '20_0')
  */
-export function evaluateFacetState(index, { selectedStance = null, selectedPartIds = new Set(), tierFilter = 'all' } = {}) {
-  const pool = tierFilter === 'all'
+export function evaluateFacetState(index, { selectedStance = null, selectedPartIds = new Set(), tierFilter = 'all', windFilter = 'all' } = {}) {
+  const tierPool = tierFilter === 'all'
     ? index.records
     : index.records.filter(rec => rec.preset === tierFilter);
+
+  const pool = windFilter === 'all'
+    ? tierPool
+    : tierPool.filter(rec => rec.windKey === windFilter);
 
   const matchesSelection = (rec, stanceKey, partSet) => {
     if (stanceKey && rec.stanceKey !== stanceKey) return false;
@@ -273,6 +331,19 @@ export function evaluateFacetState(index, { selectedStance = null, selectedPartI
     }
     return true;
   };
+
+  // Live Wind / Yaw options evaluated against the current stance + parts + mesh tier
+  const allWindCompatibleCount = tierPool.filter(rec => matchesSelection(rec, selectedStance, selectedPartIds)).length;
+  const windOptions = (index.windOptions || []).map(w => {
+    const isSelected = windFilter === w.id;
+    const matching = tierPool.filter(rec => rec.windKey === w.id && matchesSelection(rec, selectedStance, selectedPartIds));
+    return {
+      ...w,
+      selected: isSelected,
+      available: isSelected || matching.length > 0,
+      runCount: matching.length,
+    };
+  });
 
   // All runs compatible with current selection (superset of selected parts + matching stance)
   const compatibleRuns = pool.filter(rec => matchesSelection(rec, selectedStance, selectedPartIds));
@@ -350,5 +421,7 @@ export function evaluateFacetState(index, { selectedStance = null, selectedPartI
     exactRuns,
     uniqueCompatibleBuilds,
     columns,
+    windOptions,
+    allWindCompatibleCount,
   };
 }

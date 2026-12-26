@@ -12,7 +12,8 @@ import {
   shortPartName,
   stanceKeyFromConfig,
   stanceLabelFromKey,
-} from './faceted.js?v=9';
+  windLabelFromKey,
+} from './faceted.js?v=10';
 import { analyzeWeightBalanceClient } from './stability_client.js';
 
 const el = (id) => document.getElementById(id);
@@ -49,6 +50,7 @@ const state = {
   facetStance: null,
   facetPartIds: new Set(),
   facetTier: 'all',
+  facetWind: 'all',
   facetSelectedRunId: null,
   pinnedRunIds: [],
   // Active Run Inspection
@@ -167,14 +169,49 @@ function renderFacetConfigurator() {
     selectedStance: state.facetStance,
     selectedPartIds: state.facetPartIds,
     tierFilter: state.facetTier,
+    windFilter: state.facetWind,
   });
 
   document.querySelectorAll('#facet-tier-pills .facet-tier-btn').forEach(btn => {
     btn.classList.toggle('active', btn.dataset.tier === state.facetTier);
   });
 
+  // Dynamic Wind / Yaw Condition Filter Bar (grayed out when current build has no runs at that yaw/speed)
+  const windBar = el('facet-wind-bar');
+  if (windBar) {
+    const allBtn = `
+      <button type="button" class="facet-wind-btn is-all${state.facetWind === 'all' ? ' active' : ''}" data-wind="all">
+        <span>All Wind / Yaw</span>
+        <span class="facet-wind-cnt">${evalState.allWindCompatibleCount}</span>
+      </button>
+    `;
+    const windBtns = (evalState.windOptions || []).map(w => `
+      <button type="button"
+        class="facet-wind-btn${w.selected ? ' active' : ''}${!w.available ? ' disabled' : ''}"
+        data-wind="${w.id}"
+        title="${w.available ? `${w.runCount} compatible run${w.runCount === 1 ? '' : 's'} at ${w.label}` : `Not tested at ${w.label} for current build`}"
+        ${!w.available ? 'disabled' : ''}>
+        <span>${w.isYawed ? '🌬 ' : ''}${w.label}</span>
+        <span class="facet-wind-cnt">${w.available ? w.runCount : '—'}</span>
+      </button>
+    `).join('');
+    windBar.innerHTML = `<span class="facet-wind-label">Wind / Yaw:</span>${allBtn}${windBtns}`;
+    windBar.querySelectorAll('.facet-wind-btn:not(:disabled)').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const next = btn.dataset.wind;
+        state.facetWind = (next !== 'all' && state.facetWind === next) ? 'all' : next;
+        state.facetSelectedRunId = null;
+        unlockBuildTabs();
+        renderFacetConfigurator();
+      });
+    });
+  }
+
   // Breadcrumb strip
   const crumbs = ['<span class="facet-base-pill">Base Truck</span>'];
+  if (state.facetWind !== 'all') {
+    crumbs.push(`<button type="button" class="facet-crumb wind-crumb" data-remove-wind="1">🌬 ${windLabelFromKey(state.facetWind)} <span>×</span></button>`);
+  }
   if (state.facetStance) {
     crumbs.push(`<button type="button" class="facet-crumb" data-remove-stance="1">${stanceLabelFromKey(state.facetStance)} <span>×</span></button>`);
   }
@@ -182,12 +219,20 @@ function renderFacetConfigurator() {
     const p = state.partsById.get(pid);
     crumbs.push(`<button type="button" class="facet-crumb" data-remove-part="${pid}">${shortPartName(p?.name || pid)} <span>×</span></button>`);
   }
-  if (state.facetPartIds.size === 0 && !state.facetStance) {
-    crumbs.push(`<span class="hint">Showing all ${evalState.pool.length} wind-tunnel runs — click any accessory or lift/tire box below to filter</span>`);
+  if (state.facetPartIds.size === 0 && !state.facetStance && state.facetWind === 'all') {
+    crumbs.push(`<span class="hint">Showing all ${evalState.pool.length} wind-tunnel runs — click any wind/yaw pill, accessory, or lift/tire box below to filter</span>`);
   } else {
     crumbs.push(`<span class="hint">${evalState.compatibleRuns.length} compatible run${evalState.compatibleRuns.length === 1 ? '' : 's'}</span>`);
   }
   activeStrip.innerHTML = crumbs.join('');
+
+  activeStrip.querySelectorAll('[data-remove-wind]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      state.facetWind = 'all';
+      state.facetSelectedRunId = null;
+      renderFacetConfigurator();
+    });
+  });
 
   activeStrip.querySelectorAll('[data-remove-stance]').forEach(btn => {
     btn.addEventListener('click', () => {
@@ -387,7 +432,7 @@ function renderFacetConfigurator() {
       });
     });
   } else {
-    matchBanner.innerHTML = `<div class="facet-match-banner subset"><div class="facet-match-title">No runs match this mesh tier filter. Switch to "All Mesh Tiers" or click Reset to Stock.</div></div>`;
+    matchBanner.innerHTML = `<div class="facet-match-banner subset"><div class="facet-match-title">No runs match this Mesh Tier + Wind/Yaw filter. Switch to "All Wind / Yaw" or click Reset to Stock.</div></div>`;
   }
 
   // 6 Grouped Column Boxes
@@ -464,11 +509,17 @@ async function renderPinTrayAndCompare() {
   tray.innerHTML = state.pinnedRunIds.map(id => {
     const r = state.runsById.get(id);
     const pi = presetInfo(r.preset);
-    const isStock = (r.part_ids || []).filter(pid => state.partsById.get(pid)?.role !== 'base' && pid !== '2dba0a5255').length === 0 && stanceKeyFromConfig(r.config) === 'stock';
+    const yaw = parseFloat(r.config?.yaw_deg || 0) || 0;
+    const spd = Math.round(parseFloat(r.config?.speed_mph || 70) || 70);
+    const windBadge = (Math.abs(yaw) >= 0.5 || spd !== 70)
+      ? `<span class="badge badge-warn" style="padding:1px 5px;font-size:9.5px;">${spd !== 70 ? `${spd}mph ` : ''}${Math.abs(yaw) >= 0.5 ? `Yaw ${yaw > 0 ? '+' : ''}${yaw.toFixed(0)}°` : '0°'}</span>`
+      : '';
+    const isStock = (r.part_ids || []).filter(pid => state.partsById.get(pid)?.role !== 'base' && pid !== '2dba0a5255').length === 0 && stanceKeyFromConfig(r.config) === 'stock' && Math.abs(yaw) < 0.5 && spd === 70;
     return `
       <span class="pin-chip${isStock ? ' is-ref' : ''}">
         ${isStock ? '<span class="badge badge-cyan" style="padding:1px 5px;font-size:9.5px;">STOCK</span>' : ''}
         <span>${canonicalBuildTitle(r, state.partsById)}</span>
+        ${windBadge}
         <span class="tier-badge ${pi.cls}">${pi.short}</span>
         <button type="button" class="pin-chip-x" data-unpin="${id}" title="Remove from compare">×</button>
       </span>
@@ -486,18 +537,23 @@ async function renderPinTrayAndCompare() {
     const m = r.metrics;
     const tierRef = stockByTier.get(r.preset) || primaryStock;
     const refM = tierRef?.metrics || m;
-    const isStock = (r.part_ids || []).filter(pid => state.partsById.get(pid)?.role !== 'base' && pid !== '2dba0a5255').length === 0 && stanceKeyFromConfig(r.config) === 'stock';
-    const dDrag = isStock ? 0 : (m.drag_n - (refM.drag_n || m.drag_n));
-    const dPct = isStock ? 0 : (refM.drag_n ? (100.0 * dDrag / refM.drag_n) : 0);
-    const dHp = isStock ? 0 : (m.aero_power_hp - (refM.aero_power_hp || m.aero_power_hp));
-    const dGal = isStock ? 0 : ((m.aero_gal_per_100mi || 0) - (refM.aero_gal_per_100mi || 0));
+    const yaw = parseFloat(r.config?.yaw_deg || 0) || 0;
+    const spd = Math.round(parseFloat(r.config?.speed_mph || 70) || 70);
+    const isCalmStock = (r.part_ids || []).filter(pid => state.partsById.get(pid)?.role !== 'base' && pid !== '2dba0a5255').length === 0 && stanceKeyFromConfig(r.config) === 'stock' && Math.abs(yaw) < 0.5 && spd === 70;
+    const dDrag = isCalmStock ? 0 : (m.drag_n - (refM.drag_n || m.drag_n));
+    const dPct = isCalmStock ? 0 : (refM.drag_n ? (100.0 * dDrag / refM.drag_n) : 0);
+    const dHp = isCalmStock ? 0 : (m.aero_power_hp - (refM.aero_power_hp || m.aero_power_hp));
+    const dGal = isCalmStock ? 0 : ((m.aero_gal_per_100mi || 0) - (refM.aero_gal_per_100mi || 0));
     const estMpg = 100.0 / Math.max(0.5, refGal100 + dGal);
     const dMpg = estMpg - refMpg;
     const ac = m.acoustics || {};
     const noiseNum = ac.available ? ac.max_oaspl_dba : ac.broadband_roof_peak_db;
     const noiseLabel = ac.available ? `${ac.max_oaspl_dba} dBA` : (ac.broadband_roof_peak_db != null ? `${ac.broadband_roof_peak_db} dB (BB)` : '—');
     const whistleTxt = ac.top_whistle ? `${ac.top_whistle.frequency_hz} Hz` : '—';
-    return { run: r, isStock, label: canonicalBuildTitle(r, state.partsById), pInfo: presetInfo(r.preset), m, dDrag, dPct, dHp, estMpg, dMpg, noiseNum, noiseLabel, whistleTxt };
+    const windSuffix = (Math.abs(yaw) >= 0.5 || spd !== 70)
+      ? ` · ${spd !== 70 ? `${spd} mph ` : ''}${Math.abs(yaw) >= 0.5 ? `Yaw ${yaw > 0 ? '+' : ''}${yaw.toFixed(0)}°` : '0°'}`
+      : '';
+    return { run: r, isStock: isCalmStock, label: canonicalBuildTitle(r, state.partsById) + windSuffix, pInfo: presetInfo(r.preset), m, dDrag, dPct, dHp, estMpg, dMpg, noiseNum, noiseLabel, whistleTxt };
   });
   const refRun = primaryStock;
 
@@ -1754,6 +1810,8 @@ function bindEvents() {
   el('btn-facet-reset')?.addEventListener('click', () => {
     state.facetStance = null;
     state.facetPartIds.clear();
+    state.facetTier = 'all';
+    state.facetWind = 'all';
     state.facetSelectedRunId = null;
     renderFacetConfigurator();
   });
