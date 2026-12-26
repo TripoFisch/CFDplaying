@@ -157,13 +157,16 @@ def create_cpu_pod(
     flavor_override: str | None = None,
     vcpus_override: int | None = None,
     max_hours: float = 11.0,
+    disk_gb: int = 80,
+    high_mem: bool = False,
 ) -> dict[str, Any]:
     assert name.startswith(POD_NAME_PREFIX), f"Refusing to create pod without prefix {POD_NAME_PREFIX}"
-    candidates = (
-        [(flavor_override, vcpus_override or 32)]
-        if flavor_override
-        else [(f, vcpus_override or v) for f, v in PREFERRED_CPU_FLAVORS]
-    )
+    if flavor_override:
+        candidates = [(flavor_override, vcpus_override or 32)]
+    elif high_mem:
+        candidates = [("cpu5g", vcpus_override or 32), ("cpu3g", vcpus_override or 32), ("cpu5m", vcpus_override or 32), ("cpu3m", vcpus_override or 32)]
+    else:
+        candidates = [(f, vcpus_override or v) for f, v in PREFERRED_CPU_FLAVORS]
     startup_sh = (
         "set -e\n"
         "mkdir -p /root/.ssh /run/sshd\n"
@@ -191,7 +194,7 @@ def create_cpu_pod(
             "image": DEFAULT_IMAGE,
             "cpu": {"id": flavor, "vcpuCount": int(vcpus)},
             "cloud": "SECURE",
-            "disk": 80,
+            "disk": int(disk_gb),
             "ports": ["22/tcp"],
             "env": {
                 "PUBLIC_KEY": pubkey,
@@ -379,9 +382,15 @@ def bootstrap_pod_worker(ip: str, port: int) -> None:
     print(f"[worker {ip}] Bootstrap complete — ready to solve!", flush=True)
 
 
-def claim_next_queued_run(worker_label: str, include_ultimate: bool = False) -> dict[str, Any] | None:
+def claim_next_queued_run(worker_label: str, include_ultimate: bool = False, only_ultimate: bool = False) -> dict[str, Any] | None:
     """Zero-race claim from BACK of cfd-compute's queue: cancels original queued row and creates a fresh RunPod row."""
     with _CLAIM_LOCK:
+        if only_ultimate:
+            presets_tuple = ('ultimate',)
+        elif include_ultimate:
+            presets_tuple = ('eng_aero', 'quick_aero', 'fine_aero', 'ultimate')
+        else:
+            presets_tuple = ('eng_aero', 'quick_aero', 'fine_aero')
         py = f"""
 import json, sqlite3, urllib.request, uuid
 from datetime import datetime, timezone
@@ -389,7 +398,7 @@ from datetime import datetime, timezone
 conn = sqlite3.connect({DB_PATH!r}, timeout=30)
 conn.row_factory = sqlite3.Row
 cur = conn.cursor()
-presets = ('eng_aero', 'quick_aero', 'fine_aero', 'ultimate') if {include_ultimate!r} else ('eng_aero', 'quick_aero', 'fine_aero')
+presets = {presets_tuple!r}
 ph = ','.join('?' for _ in presets)
 # Claim from BACK (newest first) while cfd-compute drains FRONT (oldest first)
 row = cur.execute(
@@ -627,7 +636,7 @@ if p_pp.returncode != 0:
     tar_cmd = (
         f"cd {case_dir} && tar -czf /tmp/out_{rid}.tar.gz "
         "$(ls -d case_meta.json metrics.json diagnostics_meta.json solution_hunter.json streamlines_3d.json telemetry.json "
-        "renders postProcessing/forceCoeffs_total postProcessing/forces_* postProcessing/cuttingPlanes postProcessing/multiSlices postProcessing/wakeBalloon 2>/dev/null)"
+        "renders postProcessing/forceCoeffs_total postProcessing/forces_* postProcessing/acousticProbes postProcessing/cuttingPlanes postProcessing/multiSlices postProcessing/wakeBalloon postProcessing_steady/forceCoeffs_total 2>/dev/null)"
     )
     ssh_pod(ip, port, tar_cmd)
     local_out = Path(tempfile.gettempdir()) / f"truckcfd_out_{rid}.tar.gz"
@@ -707,7 +716,9 @@ def main() -> None:
     parser.add_argument("--flavor", help="Specific RunPod CPU flavor ID (e.g. cpu5c, cpu3c)")
     parser.add_argument("--vcpus", type=int, default=32, help="vCPUs per CPU pod (default 32)")
     parser.add_argument("--max-hours", type=float, default=11.0, help="RunPod-side stopAt safety cap in hours")
+    parser.add_argument("--disk", type=int, default=80, help="Container disk size in GB (default 80, use 160 for ULTIMATE)")
     parser.add_argument("--include-ultimate", action="store_true", help="Also let RunPod pods claim ULTIMATE jobs")
+    parser.add_argument("--only-ultimate", action="store_true", help="Claim ONLY ULTIMATE jobs using 128GB high-mem CPU pods")
     parser.add_argument("--reuse-existing", action="store_true", help="Attach to already-running truckcfd-cpu-* pods before creating new ones")
     parser.add_argument("--only-pod-id", help="Attach exclusively to a single existing truckcfd-cpu-* pod ID")
     args = parser.parse_args()
@@ -740,21 +751,23 @@ def main() -> None:
             num = args.start_index + i
             pod = create_cpu_pod(
                 api_key,
-                f"{POD_NAME_PREFIX}{num}",
+                f"{POD_NAME_PREFIX}{'u' if args.only_ultimate else ''}{num}",
                 pubkey,
                 flavor_override=args.flavor,
                 vcpus_override=args.vcpus,
                 max_hours=args.max_hours,
+                disk_gb=max(args.disk, 160) if args.only_ultimate else args.disk,
+                high_mem=args.only_ultimate,
             )
             pod_ids.append(pod["id"])
 
         def worker_loop(idx: int, pid: str) -> None:
-            label = f"RunPod-CPU-{args.start_index + idx}"
+            label = f"RunPod-{'ULTIMATE' if args.only_ultimate else 'CPU'}-{args.start_index + idx}"
             ip, port, vcpus = wait_for_pod_ssh(api_key, pid)
             bootstrap_pod_worker(ip, port)
             n_cores = max(4, min(vcpus, 32))
             while True:
-                job = claim_next_queued_run(label, include_ultimate=args.include_ultimate)
+                job = claim_next_queued_run(label, include_ultimate=args.include_ultimate, only_ultimate=args.only_ultimate)
                 if not job:
                     print(f"[{label} {ip}] No more queued jobs — exiting cleanly.", flush=True)
                     return
