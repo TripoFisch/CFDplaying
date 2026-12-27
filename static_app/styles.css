@@ -51,6 +51,19 @@ code {
 }
 
 .brand { display: flex; align-items: center; gap: 10px; }
+.brand-link {
+  text-decoration: none;
+  color: inherit;
+  border-radius: 8px;
+  padding: 2px 6px 2px 2px;
+  transition: background 0.14s, opacity 0.14s;
+}
+.brand-link:hover {
+  background: rgba(56, 189, 248, 0.10);
+}
+.brand-link:hover .brand-title {
+  color: #38bdf8;
+}
 .brand-mark {
   width: 36px; height: 36px; border-radius: 8px;
   background: linear-gradient(135deg, #0284c7, #38bdf8);
