@@ -164,6 +164,10 @@ export function shortPartName(name = '') {
     [/^Rear Hitch 2-Bike Tray Rack \(w\/ 2 Mountain Bikes\)$/i, 'Hitch 2-Bike Rack (2 MTBs)'],
     [/^Bed Diamond-Plate Toolbox$/i, 'Bed Diamond Toolbox'],
     [/^Toyota OEM Front Chin Air Dam/i, 'OEM Front Chin Air Dam'],
+    [/^Toyota OEM Hard Tri-Fold Tonneau/i, 'OEM Hard Tri-Fold Tonneau (PT954)'],
+    [/^Toyota OEM Predator Tube Steps/i, 'OEM Predator Tube Steps (Drop Hoops)'],
+    [/^Toyota OEM Cast Aluminum Running Boards/i, 'OEM Cast Aluminum Boards (5.5")'],
+    [/^Toyota OEM 5in Oval Tube Steps/i, 'OEM 5" Oval Tube Steps'],
   ];
   for (const [rx, rep] of replacements) {
     if (rx.test(s)) return rep;

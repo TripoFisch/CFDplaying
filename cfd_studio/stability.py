@@ -161,6 +161,9 @@ DEFAULT_WEIGHT_PATTERNS: list[tuple[str, float, bool]] = [
     (r"hood.*deflector|bug\s*shield", 5.0, False),
     (r"sunroof.*visor|wind\s*deflector", 4.0, False),
     (r"air\s*dam|chin\s*spoiler", 4.0, False),
+    (r"predator.*step", 44.0, False),
+    (r"cast\s*aluminum.*board", 52.0, False),
+    (r"5in\s*oval.*step", 46.0, False),
 ]
 
 # Extra weight per set of 4 tires vs stock [lbs]
