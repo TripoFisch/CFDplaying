@@ -158,8 +158,11 @@ def stance_body_lift_m(stance: dict[str, Any] | None, part_dir: Path | None = No
             tires_list = meta.get("tires") or []
             if tires_list:
                 r_stock = 0.5 * (float(tires_list[0]["z_max"]) - float(tires_list[0]["z_min"]))
-    r_target = r_stock * (float(tire_info["od_in"]) / stock_od)
-    dz_tire = r_target - r_stock
+    if st["tire_size"] == "stock":
+        dz_tire = 0.0
+    else:
+        r_target = r_stock * (float(tire_info["od_in"]) / stock_od)
+        dz_tire = r_target - r_stock
     return float(st["lift_in"]) * 0.0254 + dz_tire
 
 
@@ -210,8 +213,8 @@ def apply_stance_to_base_mesh(
     stock_w = float(meta.get("stock_tire_width_mm", 245.0))
     r_bead = float(meta.get("rim_bead_radius_m", 0.242))
     r_stock = 0.5 * (float(tire_meta[0]["z_max"]) - float(tire_meta[0]["z_min"])) if tire_meta else 0.379
-    od_ratio = float(tire_preset["od_in"]) / stock_od
-    w_ratio = float(tire_preset["width_mm"]) / stock_w
+    od_ratio = 1.0 if st["tire_size"] == "stock" else (float(tire_preset["od_in"]) / stock_od)
+    w_ratio = 1.0 if st["tire_size"] == "stock" else (float(tire_preset["width_mm"]) / stock_w)
     r_target = r_stock * od_ratio
     dz_tire = r_target - r_stock
     dz_body = float(st["lift_in"]) * 0.0254 + dz_tire
@@ -290,8 +293,8 @@ def apply_stance_to_base_split(
     stock_w = float(meta.get("stock_tire_width_mm", 245.0))
     r_bead = float(meta.get("rim_bead_radius_m", 0.242))
     r_stock = 0.5 * (float(tire_meta[0]["z_max"]) - float(tire_meta[0]["z_min"])) if tire_meta else 0.379
-    od_ratio = float(tire_preset["od_in"]) / stock_od
-    w_ratio = float(tire_preset["width_mm"]) / stock_w
+    od_ratio = 1.0 if st["tire_size"] == "stock" else (float(tire_preset["od_in"]) / stock_od)
+    w_ratio = 1.0 if st["tire_size"] == "stock" else (float(tire_preset["width_mm"]) / stock_w)
     r_target = r_stock * od_ratio
     dz_tire = r_target - r_stock
     dz_body = float(st["lift_in"]) * 0.0254 + dz_tire
