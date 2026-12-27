@@ -114,17 +114,17 @@ function isFactoryAirDamPart(part) {
 }
 
 /**
- * Find the true 70 mph 0° calm stock baseline for a vehicle (preferring matching preset tier).
- * NEVER falls back to yawed, non-70-mph, or lifted/modded runs (prevents bogus 200 MPG bugs!).
+ * Find the true calm (0° yaw) stock baseline for a vehicle at a given speed (default 70 mph).
+ * NEVER falls back to yawed, wrong-speed, or lifted/modded runs (prevents bogus 200 MPG bugs!).
  */
-function findStockBaselineForVehicle(vid, preset, allRuns = state.allRuns, partsById = state.allPartsById) {
+function findStockBaselineForVehicle(vid, preset, allRuns = state.allRuns, partsById = state.allPartsById, targetSpeedMph = 70) {
   const candidates = [];
   for (const r of allRuns || []) {
     if ((r.vehicle_id || 'ridgeline_mk2') !== vid) continue;
     if (r.metrics?.drag_n == null) continue;
     const spd = Math.round(parseFloat(r.config?.speed_mph ?? 70) || 70);
     const yaw = Math.abs(parseFloat(r.config?.yaw_deg ?? 0) || 0);
-    if (spd !== 70 || yaw >= 0.5) continue;
+    if (spd !== targetSpeedMph || yaw >= 0.5) continue;
     if (stanceKeyFromConfig(r.config) !== 'stock') continue;
     const modIds = getRunModPartIds(r, partsById);
     const nonAirDamMods = modIds.filter(id => !isFactoryAirDamPart(partsById.get(id)));
@@ -140,8 +140,8 @@ function findStockBaselineForVehicle(vid, preset, allRuns = state.allRuns, parts
 }
 
 /**
- * Compute honest Est. Highway MPG (70 mph) & ΔDrag vs the vehicle's true 70 mph 0° stock baseline.
- * Returns null for MPG when speed != 70 mph, |yaw| > 45°, or no 70 mph 0° stock baseline exists yet.
+ * Compute honest Est. Highway MPG (70 mph) & ΔDrag vs the vehicle's true same-speed 0° stock baseline,
+ * plus explicit human-readable reasons whenever a metric is not applicable or its baseline hasn't run yet.
  */
 function computeAeroMpgDelta(run, partsById = state.allPartsById, customRefMpg = null) {
   const vid = run.vehicle_id || 'ridgeline_mk2';
@@ -151,34 +151,49 @@ function computeAeroMpgDelta(run, partsById = state.allPartsById, customRefMpg =
   const refGal100 = 100.0 / refMpg;
   const speedMph = Math.round(parseFloat(run.config?.speed_mph ?? 70) || 70);
   const yawDeg = parseFloat(run.config?.yaw_deg ?? 0) || 0;
-  const baseRun = findStockBaselineForVehicle(vid, run.preset, state.allRuns, partsById);
-  if (!baseRun || baseRun.metrics?.drag_n == null || m.drag_n == null) {
-    return { baseRun: null, estMpg: null, deltaMpg: null, deltaDragN: null, deltaDragPct: null };
-  }
-  const isSelf = baseRun.id === run.id;
-  // Only compute ΔDrag vs 70 mph 0° stock when run is at 70 mph
+  const yawTxt = `${yawDeg > 0 ? '+' : ''}${Math.round(yawDeg)}°`;
+
+  // Match same-speed 0° stock for ΔDrag (so 20 mph runs compare against 20 mph stock!)
+  const sameSpeedBase = findStockBaselineForVehicle(vid, run.preset, state.allRuns, partsById, speedMph);
   let deltaDragN = null;
   let deltaDragPct = null;
-  if (speedMph === 70) {
-    deltaDragN = isSelf ? 0 : (m.drag_n - baseRun.metrics.drag_n);
-    deltaDragPct = baseRun.metrics.drag_n ? (100.0 * deltaDragN / baseRun.metrics.drag_n) : 0;
+  let dragDeltaReason = '';
+  if (m.drag_n == null) {
+    dragDeltaReason = 'Not run';
+  } else if (!sameSpeedBase || sameSpeedBase.metrics?.drag_n == null) {
+    dragDeltaReason = `Base ${speedMph}mph not run`;
+  } else {
+    const isSelf = sameSpeedBase.id === run.id;
+    deltaDragN = isSelf ? 0 : (m.drag_n - sameSpeedBase.metrics.drag_n);
+    deltaDragPct = sameSpeedBase.metrics.drag_n ? (100.0 * deltaDragN / sameSpeedBase.metrics.drag_n) : 0;
   }
-  // Only compute Est. Highway MPG at 70 mph and reasonable driving yaw (<= 45°, excludes tailwinds/broadside)
+
+  // Est. Highway MPG applies strictly to 70 mph driving conditions (|yaw| <= 45°) with a completed 70 mph 0° stock baseline
   let estMpg = null;
   let deltaMpg = null;
-  if (speedMph === 70 && Math.abs(yawDeg) <= 45.5 && m.aero_gal_per_100mi != null && baseRun.metrics?.aero_gal_per_100mi != null) {
-    if (isSelf) {
-      estMpg = refMpg;
-      deltaMpg = 0;
+  let mpgReason = '';
+  const base70 = speedMph === 70 ? sameSpeedBase : findStockBaselineForVehicle(vid, run.preset, state.allRuns, partsById, 70);
+  if (speedMph !== 70) {
+    mpgReason = `N/A (${speedMph} mph)`;
+  } else if (Math.abs(yawDeg) > 45.5) {
+    mpgReason = `N/A (${yawTxt} yaw)`;
+  } else if (!base70 || base70.metrics?.aero_gal_per_100mi == null) {
+    mpgReason = 'Base not run';
+  } else if (m.aero_gal_per_100mi == null) {
+    mpgReason = 'Not run';
+  } else if (base70.id === run.id) {
+    estMpg = refMpg;
+    deltaMpg = 0;
+  } else {
+    const totalGal100 = refGal100 + (m.aero_gal_per_100mi - base70.metrics.aero_gal_per_100mi);
+    if (totalGal100 > 1.5) {
+      estMpg = 100.0 / totalGal100;
+      deltaMpg = estMpg - refMpg;
     } else {
-      const totalGal100 = refGal100 + (m.aero_gal_per_100mi - baseRun.metrics.aero_gal_per_100mi);
-      if (totalGal100 > 1.5) {
-        estMpg = 100.0 / totalGal100;
-        deltaMpg = estMpg - refMpg;
-      }
+      mpgReason = 'Out of range';
     }
   }
-  return { baseRun, estMpg, deltaMpg, deltaDragN, deltaDragPct };
+  return { baseRun: sameSpeedBase, estMpg, deltaMpg, deltaDragN, deltaDragPct, mpgReason, dragDeltaReason };
 }
 
 function vehicleSpecFor(vid) {
@@ -1000,17 +1015,22 @@ async function selectResultRun(runId) {
 
   // Hero KPIs
   const ac = m.acoustics || {};
-  const noiseVal = ac.available ? `${ac.max_oaspl_dba} dBA` : (ac.broadband_roof_peak_db != null ? `${ac.broadband_roof_peak_db} dB` : '—');
+  const noiseVal = ac.available ? `${ac.max_oaspl_dba} dBA` : (ac.broadband_roof_peak_db != null ? `${ac.broadband_roof_peak_db} dB` : 'Not run');
   const noiseSub = ac.available
     ? (ac.top_whistle ? `Whistle ${ac.top_whistle.frequency_hz} Hz` : 'Transient IDDES')
-    : 'Broadband Proudman Est.';
+    : (ac.broadband_roof_peak_db != null ? 'Broadband Proudman Est.' : 'IDDES acoustics not run');
+  const { estMpg, deltaMpg, mpgReason } = computeAeroMpgDelta(run, state.allPartsById);
+  const mpgVal = estMpg != null ? `${estMpg.toFixed(2)} MPG` : (mpgReason || 'Not run');
+  const mpgSub = estMpg != null
+    ? `${deltaMpg >= 0 ? '+' : ''}${deltaMpg.toFixed(2)} MPG vs stock`
+    : (mpgReason === 'Base not run' ? 'Stock 70 mph 0° baseline still solving' : 'Highway MPG calibrated at 70 mph ≤45° yaw');
   el('res-kpis').innerHTML = [
-    ['Drag Coefficient Cd', m.cd?.toFixed(4) ?? '—', `Ref Area ${m.ref_area_m2?.toFixed(2) ?? '—'} m²`],
-    ['Drag Area CdA', `${m.cda_m2?.toFixed(3) ?? '—'} m²`, `${m.cda_ft2?.toFixed(2) ?? '—'} ft²`],
-    ['Total Aero Drag', `${m.drag_n?.toFixed(1) ?? '—'} N`, `${m.drag_lbf?.toFixed(1) ?? '—'} lbf @ ${run.config?.speed_mph ?? 70} mph`],
-    ['Aero Power Required', `${m.aero_power_hp?.toFixed(1) ?? '—'} HP`, `${m.aero_power_kw?.toFixed(1) ?? '—'} kW`],
-    ['Aero Fuel Burn', `${m.aero_gal_per_100mi?.toFixed(2) ?? '—'} gal/100mi`, 'Aerodynamic load component'],
-    ['Lift Coefficient Cl', m.cl?.toFixed(3) ?? '—', `${m.lift_n?.toFixed(0) ?? '—'} N (+up / -down)`],
+    ['Drag Coefficient Cd', m.cd?.toFixed(4) ?? 'Not run', `Ref Area ${m.ref_area_m2?.toFixed(2) ?? '—'} m²`],
+    ['Drag Area CdA', m.cda_m2 != null ? `${m.cda_m2.toFixed(3)} m²` : 'Not run', `${m.cda_ft2?.toFixed(2) ?? '—'} ft²`],
+    ['Total Aero Drag', m.drag_n != null ? `${m.drag_n.toFixed(1)} N` : 'Not run', `${m.drag_lbf?.toFixed(1) ?? '—'} lbf @ ${run.config?.speed_mph ?? 70} mph`],
+    ['Est. Highway MPG', mpgVal, mpgSub],
+    ['Aero Power Required', m.aero_power_hp != null ? `${m.aero_power_hp.toFixed(1)} HP` : 'Not run', `${m.aero_power_kw?.toFixed(1) ?? '—'} kW`],
+    ['Lift Coefficient Cl', m.cl?.toFixed(3) ?? 'Not run', `${m.lift_n?.toFixed(0) ?? '—'} N (+up / -down)`],
     ['Wind Noise', noiseVal, noiseSub],
   ].map(([l, v, s]) => `<div class="kpi"><div class="kpi-label">${l}</div><div class="kpi-val">${v}</div><div class="kpi-sub">${s}</div></div>`).join('');
 
@@ -1946,14 +1966,14 @@ function buildMegaRows() {
     const stKey = stanceKeyFromConfig(r.config);
     const stanceTxt = stKey === 'stock' ? '' : stanceLabelFromKey(stKey, vid);
 
-    // Honest MPG & ΔDrag vs this vehicle's true 70 mph 0° stock baseline (never bogus 200 MPG!)
-    const { estMpg, deltaMpg, deltaDragN } = computeAeroMpgDelta(r, allPartsMap);
+    // Honest MPG & ΔDrag vs this vehicle's true same-speed 0° stock baseline (with explicit reasons when N/A or not run!)
+    const { estMpg, deltaMpg, deltaDragN, mpgReason, dragDeltaReason } = computeAeroMpgDelta(r, allPartsMap);
 
     const ac = m.acoustics || {};
     const noiseDb = ac.max_oaspl_dba != null ? Number(ac.max_oaspl_dba) : (ac.broadband_roof_peak_db != null ? Number(ac.broadband_roof_peak_db) : null);
     const analysisMethod = describeAnalysisMethod(r.preset, Boolean(ac.available));
     const roadWheels = m.rotating_wheels ? 'Moving Road + Spinning Wheels' : 'Static Road / Wheels';
-    const acousticsMode = ac.available ? 'IDDES Virtual Mics (WAV)' : 'Proudman Broadband Est.';
+    const acousticsMode = ac.available ? 'IDDES Virtual Mics (WAV)' : (ac.broadband_roof_peak_db != null ? 'Proudman Broadband Est.' : 'Not run');
 
     const row = {
       id: r.id,
@@ -1978,8 +1998,10 @@ function buildMegaRows() {
       exterior_hitch: buckets.exterior_hitch.join(', '),
       est_mpg: estMpg,
       delta_mpg: deltaMpg,
+      mpg_reason: mpgReason,
       drag_n: m.drag_n != null ? Number(m.drag_n) : null,
       delta_drag_n: deltaDragN,
+      drag_delta_reason: dragDeltaReason,
       drag_lbf: m.drag_lbf != null ? Number(m.drag_lbf) : (m.drag_n != null ? Number(m.drag_n) * 0.224809 : null),
       cd: m.cd != null ? Number(m.cd) : null,
       cda_m2: m.cda_m2 != null ? Number(m.cda_m2) : (m.cd != null && m.ref_area_m2 != null ? Number(m.cd) * Number(m.ref_area_m2) : null),
@@ -2267,8 +2289,11 @@ function renderMegaChart() {
     el('mega-sort-readout').textContent = `Sorted by ${colDef.label} (${dirTxt})`;
   }
 
-  const fmtNum = (v, d = 1, signed = false) => {
-    if (v == null || Number.isNaN(v)) return '<span style="color:#475569;">—</span>';
+  const fmtNum = (v, d = 1, signed = false, emptyLabel = 'Not run', emptyTip = '') => {
+    if (v == null || Number.isNaN(v)) {
+      const tip = emptyTip ? ` title="${emptyTip.replace(/"/g, '&quot;')}"` : '';
+      return `<span class="mega-na-reason"${tip}>${emptyLabel}</span>`;
+    }
     const prefix = signed && v > 0 ? '+' : '';
     return `${prefix}${v.toFixed(d)}`;
   };
@@ -2284,22 +2309,22 @@ function renderMegaChart() {
       case 'vehicle': return `<td class="sticky-col-2" style="font-weight:700;color:#f1f5f9;">${r.vehicle}</td>`;
       case 'tier': return `<td><span class="tier-badge ${r.tierCls}">${r.tier}</span></td>`;
       case 'analysis_method': return `<td style="color:#cbd5e1;">${r.analysis_method}</td>`;
-      case 'cells_m': return `<td class="num">${fmtNum(r.cells_m, 2)}</td>`;
+      case 'cells_m': return `<td class="num">${fmtNum(r.cells_m, 2, false, 'Not recorded')}</td>`;
       case 'road_wheels': return `<td style="color:#cbd5e1;">${r.road_wheels}</td>`;
       case 'acoustics_mode': return `<td style="color:#cbd5e1;">${r.acoustics_mode}</td>`;
       case 'speed_mph': return `<td class="num">${r.speed_mph} mph</td>`;
       case 'yaw_deg': return `<td class="num" style="${Math.abs(r.yaw_deg) >= 0.5 ? 'color:#fbbf24;font-weight:700;' : ''}">${yawTxt}</td>`;
-      case 'title': return `<td class="mod-cell" style="max-width:260px;" title="${r.title.replace(/"/g, '&quot;')}">${r.title}</td>`;
+      case 'title': return `<td class="mod-cell" style="max-width:240px;" title="${r.title.replace(/"/g, '&quot;')}">${r.title}</td>`;
       case 'stance':
       case 'covers':
       case 'bed_racks':
       case 'roof_racks':
       case 'cargo_tents':
       case 'exterior_hitch': return fmtMod(r[c.id]);
-      case 'est_mpg': return `<td class="num ${dMpgCls}" style="font-weight:700;">${fmtNum(r.est_mpg, 2)}</td>`;
-      case 'delta_mpg': return `<td class="num ${dMpgCls}">${fmtNum(r.delta_mpg, 2, true)}</td>`;
+      case 'est_mpg': return `<td class="num ${dMpgCls}" style="font-weight:700;">${fmtNum(r.est_mpg, 2, false, r.mpg_reason || 'Not run', r.mpg_reason === 'Base not run' ? '70 mph / 0° stock baseline for this truck has not completed yet' : 'Highway MPG is calibrated at 70 mph and ≤45° yaw')}</td>`;
+      case 'delta_mpg': return `<td class="num ${dMpgCls}">${fmtNum(r.delta_mpg, 2, true, r.mpg_reason || 'Not run')}</td>`;
       case 'drag_n': return `<td class="num" style="font-weight:700;">${fmtNum(r.drag_n, 1)}</td>`;
-      case 'delta_drag_n': return `<td class="num ${dDragCls}">${fmtNum(r.delta_drag_n, 1, true)}</td>`;
+      case 'delta_drag_n': return `<td class="num ${dDragCls}">${fmtNum(r.delta_drag_n, 1, true, r.drag_delta_reason || 'Not run')}</td>`;
       case 'drag_lbf': return `<td class="num">${fmtNum(r.drag_lbf, 1)}</td>`;
       case 'cd': return `<td class="num">${fmtNum(r.cd, 4)}</td>`;
       case 'cda_m2': return `<td class="num">${fmtNum(r.cda_m2, 3)}</td>`;
@@ -2309,17 +2334,17 @@ function renderMegaChart() {
       case 'cl': return `<td class="num">${fmtNum(r.cl, 4)}</td>`;
       case 'side_force_n': return `<td class="num">${fmtNum(r.side_force_n, 1)}</td>`;
       case 'cs': return `<td class="num">${fmtNum(r.cs, 4)}</td>`;
-      case 'noise_db': return `<td class="num">${fmtNum(r.noise_db, 1)}</td>`;
+      case 'noise_db': return `<td class="num">${fmtNum(r.noise_db, 1, false, 'Not run', 'Acoustic analysis not run on this case')}</td>`;
       case '__stub_forces_noise': {
-        const nTxt = r.noise_db != null ? `${r.noise_db.toFixed(0)} dB` : '—';
+        const nTxt = r.noise_db != null ? `${r.noise_db.toFixed(0)} dB` : '<span class="mega-na-reason">Not run</span>';
         return `<td class="mega-collapsed-stub-cell" data-mexp="forces_noise" title="Click to expand Lift, Side Force &amp; Noise">${nTxt}</td>`;
       }
-      default: return `<td>—</td>`;
+      default: return `<td><span class="mega-na-reason">Not run</span></td>`;
     }
   };
 
   const thHtml = [
-    `<th class="sticky-col-1" style="width:92px;">View</th>`,
+    `<th class="sticky-col-1" style="width:78px;">View</th>`,
     ...visibleCols.map(c => {
       if (c.type === 'stub') {
         return `<th class="mega-collapsed-stub" data-mexp="${c.expandGroup}" title="${c.expandTitle}">${c.label}<span class="mega-th-expand">+${c.expandCount}</span></th>`;
