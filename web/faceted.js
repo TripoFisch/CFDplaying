@@ -168,6 +168,12 @@ export function shortPartName(name = '') {
     [/^Toyota OEM Predator Tube Steps/i, 'OEM Predator Tube Steps (Drop Hoops)'],
     [/^Toyota OEM Cast Aluminum Running Boards/i, 'OEM Cast Aluminum Boards (5.5")'],
     [/^Toyota OEM 5in Oval Tube Steps/i, 'OEM 5" Oval Tube Steps'],
+    [/^Toyota OEM Mud Guards/i, 'OEM Mud Guards (4pc)'],
+    [/^Toyota OEM \/ ARB Trailhunter Roof Rack/i, 'OEM Trailhunter Roof Rack'],
+    [/^Toyota OEM Hood Air Deflector/i, 'OEM Hood Bug Shield'],
+    [/^Toyota OEM Rock Rails/i, 'OEM Rock Rails / Sliders'],
+    [/^Toyota OEM Bed Extender \(Stowed/i, 'OEM Bed Extender (Stowed)'],
+    [/^Toyota OEM Bed Extender \(Flipped/i, 'OEM Bed Extender (Flipped Out)'],
   ];
   for (const [rx, rep] of replacements) {
     if (rx.test(s)) return rep;
@@ -183,7 +189,7 @@ export function classifyPartFacet(part) {
   if (/trukd|vantech|slimline|over-bed/.test(n)) {
     return 'bed_racks';
   }
-  if (/cleaver|roof rails|crossbar|plateau|wingbar|locknload/.test(n)) {
+  if (/cleaver|roof rails|crossbar|plateau|wingbar|locknload|trailhunter.*roof|roof rack/.test(n)) {
     return 'roof_racks';
   }
   if (/rtt|grandtour|motion 3|cargo box|roof basket|awning|gazelle|water tank|tent/.test(n)) {
