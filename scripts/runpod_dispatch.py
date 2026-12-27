@@ -418,7 +418,12 @@ else:
         pass
     # Delete the cancelled placeholder so the queue stays clean, and insert a clean RunPod run record
     new_id = 'rp' + uuid.uuid4().hex[:8]
-    new_case_dir = r['case_dir'].replace('/' + old_id + '_', '/' + new_id + '_')
+    if r.get('case_dir'):
+        new_case_dir = r['case_dir'].replace('/' + old_id + '_', '/' + new_id + '_')
+    else:
+        import re as _re
+        _slug = _re.sub(r'[^a-z0-9]+', '_', (r.get('name') or 'run').lower()).strip('_')[:48]
+        new_case_dir = f"/srv/cfd/cases/{{new_id}}_{{_slug}}"
     now = datetime.now(timezone.utc).isoformat()
     cur.execute("DELETE FROM runs WHERE id=?", (old_id,))
     cur.execute(
