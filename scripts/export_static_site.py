@@ -52,8 +52,10 @@ from cfd_studio.postprocess import (
 )
 from cfd_studio.stability import (
     BASE_VEHICLE_DEFAULTS,
+    VEHICLE_SPECS,
     _compute_part_geo_props,
     default_weight_for_part,
+    infer_vehicle_id_for_part,
 )
 
 
@@ -400,26 +402,51 @@ def main() -> None:
         shutil.copy2(faceted_src, out_dir / "faceted.js")
 
     # 2. Compute exact 3D STL centroids & side sail areas for every part (for 100% client-side W&B!)
+    from cfd_studio.geometry import resolve_part_transform
+
     parts = list_parts()
     base_tf = get_setting("base_transform") or {}
     manifest_parts = []
+    parts_by_id = {}
     for p in parts:
         def_w, is_roof = default_weight_for_part(p)
+        vid = infer_vehicle_id_for_part(p)
         geo = None
         if p.get("role") == "mod" and Path(p["stl_path"]).exists():
             try:
-                geo = _compute_part_geo_props(p, base_tf)
+                eff_tf = resolve_part_transform(Path(p["stl_path"]), base_tf, p)
+                geo = _compute_part_geo_props(p, eff_tf)
             except Exception as exc:
                 print(f"[warn] geo failed for {p['id']} ({p['name']}): {exc}")
-        manifest_parts.append({
+        p_rec = {
             "id": p["id"],
             "name": p["name"],
             "role": p["role"],
             "category": p["category"],
+            "vehicle_id": vid,
             "default_weight_lbs": round(float(def_w), 1),
             "is_roof_load": bool(is_roof),
             "geo": geo,
-        })
+        }
+        manifest_parts.append(p_rec)
+        parts_by_id[p["id"]] = p_rec
+
+    # Copy any per-vehicle 4-view preview images into static export data/vehicles/
+    vehicles_out = []
+    veh_img_dir = out_dir / "data" / "vehicles"
+    veh_img_dir.mkdir(parents=True, exist_ok=True)
+    for vid, vspec in VEHICLE_SPECS.items():
+        vcopy = dict(vspec)
+        base_pid = vspec.get("base_part_id")
+        base_p = next((p for p in parts if p["id"] == base_pid), None)
+        if base_p:
+            prev = Path(base_p["stl_path"]).parent / "preview_4view.png"
+            if prev.exists():
+                dst_prev = veh_img_dir / f"{vid}_preview.webp"
+                if not dst_prev.exists() or dst_prev.stat().st_mtime < prev.stat().st_mtime:
+                    Image.open(prev).convert("RGB").save(dst_prev, "WEBP", quality=86)
+                vcopy["preview_img"] = f"data/vehicles/{vid}_preview.webp"
+        vehicles_out.append(vcopy)
 
     # 3. Export all completed runs in parallel
     runs = [r for r in list_runs() if r.get("status") == "completed" and (r.get("metrics") or {}).get("cd") is not None]
@@ -475,11 +502,19 @@ def main() -> None:
             or ex["available_slices"].get("y3_centerline_u_mag")
             or ""
         )
+        run_pids = r.get("part_ids") or []
+        run_vid = "ridgeline_mk2"
+        for pid in run_pids:
+            prec = parts_by_id.get(pid)
+            if prec and prec.get("role") == "base":
+                run_vid = prec["vehicle_id"]
+                break
         index_runs.append({
             "id": rid,
+            "vehicle_id": run_vid,
             "preset": r["preset"],
             "status": "completed",
-            "part_ids": r.get("part_ids") or [],
+            "part_ids": run_pids,
             "config": r.get("config") or {},
             "metrics": core_m,
             "preview_img": preview_img,
@@ -489,9 +524,10 @@ def main() -> None:
         })
 
     index_doc = {
-        "schema_version": 2,
+        "schema_version": 3,
         "generated_at": datetime.now(timezone.utc).isoformat(),
         "vehicle_defaults": BASE_VEHICLE_DEFAULTS,
+        "vehicles": vehicles_out,
         "parts": manifest_parts,
         "runs": index_runs,
     }

@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Ridgeline Wind Tunnel Explorer — TripoFisch CFD Lab</title>
-  <link rel="stylesheet" href="./styles.css?v=11" />
+  <title>TruckCFD Wind Tunnel Explorer — TripoFisch CFD Lab</title>
+  <link rel="stylesheet" href="./styles.css?v=12" />
   <script src="./vendor/plotly-2.35.2.min.js"></script>
 </head>
 <body>
@@ -12,10 +12,12 @@
     <div class="brand">
       <div class="brand-mark">CFD</div>
       <div>
-        <div class="brand-title">Ridgeline Wind Tunnel Explorer</div>
-        <div class="brand-sub">OpenFOAM Aerodynamics, 3D Streamers &amp; Stability Lab · TripoFisch</div>
+        <div class="brand-title" id="brand-title">TruckCFD Wind Tunnel Explorer</div>
+        <div class="brand-sub" id="brand-sub">OpenFOAM Aerodynamics, 3D Streamers &amp; Stability Lab · TripoFisch</div>
       </div>
     </div>
+
+    <div class="vehicle-switcher" id="vehicle-switcher" aria-label="Select Truck"></div>
 
     <nav class="nav-tabs" id="nav-tabs">
       <button type="button" class="nav-btn active" data-tab="compare">1. Build Configurator</button>
@@ -41,7 +43,7 @@
       <div class="card">
         <div class="facet-topbar">
           <div>
-            <h3 style="margin:0;">Configure Your Ridgeline</h3>
+            <h3 style="margin:0;" id="config-heading">Configure Your Truck</h3>
             <div class="hint" style="margin-top:2px;">Click any accessory or lift/tire option below · Grayed-out options weren't tested with your current picks · Click a selected option again to remove it</div>
           </div>
           <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
@@ -335,10 +337,17 @@
             <h3>Weight &amp; Balance / Tip-Over Physics</h3>
             <ul style="color:#cbd5e1;line-height:1.7;padding-left:18px;margin:0;">
               <li><strong>Exact 3D STL Centroids:</strong> Every accessory's mass center (X, Y, Z) and XZ side sail area are computed directly from its 3D geometry and shifted dynamically with lift kits &amp; tire sizes.</li>
-              <li><strong>Coil-Spring Body Roll:</strong> Models the Ridgeline's unibody suspension roll stiffness (65,000 N·m/rad) so elevated roof/lift loads lean realistically under lateral g-loads and crosswind gusts.</li>
+              <li><strong>Coil-Spring Body Roll:</strong> Models each vehicle's suspension roll stiffness (Ridgeline 65,000 N·m/rad · Tacoma 62,000 N·m/rad) so elevated roof/lift loads lean realistically under lateral g-loads and crosswind gusts.</li>
               <li><strong>Zero-Server Privacy:</strong> All 3D WebGL rendering, charts, and stability calculations run 100% locally in your browser with no uploads or tracking.</li>
             </ul>
           </div>
+        </div>
+        <div class="card" style="background:#0d1320;margin-top:14px;">
+          <h3>Base 3D Vehicle Models &amp; Attribution</h3>
+          <ul style="color:#cbd5e1;line-height:1.7;padding-left:18px;margin:0;">
+            <li><strong>Honda Ridgeline AWD (Mk2, 2017–2026):</strong> Full-scale watertight 5-ft bed crew cab exterior &amp; underbody STL with separated wheel/tire stance geometry.</li>
+            <li><strong>2024 Toyota Tacoma TRD Sport 4WD (4th Gen, 2024–2026):</strong> Double Cab 5-ft Short Bed scaled 1:8 → full-scale meters with full ladder chassis, TRD Sport wheels, and toggleable OEM front chin air dam. Starting 3D model credit: <a href="https://cults3d.com/en/3d-model/game/toyota-tacoma-trd-sport-2024" target="_blank" rel="noopener" style="color:#38bdf8;">Toyota Tacoma TRD Sport 2024 on Cults3D ↗</a>.</li>
+          </ul>
         </div>
         <div style="margin-top:14px;display:flex;gap:12px;flex-wrap:wrap;">
           <a class="btn-primary" style="text-decoration:none;" href="https://tripofisch.com/windtunnel/">← Project Overview on TripoFisch.com</a>
@@ -477,6 +486,6 @@
     </div>
   </div>
 
-  <script type="module" src="./app.js?v=14"></script>
+  <script type="module" src="./app.js?v=15"></script>
 </body>
 </html>

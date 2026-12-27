@@ -46,7 +46,49 @@ TIRE_PRESETS: dict[str, dict[str, Any]] = {
         "width_mm": 275.0,
         "note": "Aggressive trail tire (pairs with 2.0\"–3.5\" lift)",
     },
+    "at_33_0": {
+        "label": "285/70R17 A/T (33.0\" OD · +0.8\" wider)",
+        "short": "33.0\" A/T",
+        "od_in": 33.0,
+        "width_mm": 285.0,
+        "note": "Popular Tacoma overland 33\" all-terrain upgrade",
+    },
+    "mt_35_0": {
+        "label": "35x12.5R17 M/T (35.0\" OD · +2.0\" wider)",
+        "short": "35.0\" M/T",
+        "od_in": 35.0,
+        "width_mm": 318.0,
+        "note": "Full trail 35\" mud-terrain (pairs with 2.0\"–3.5\" lift)",
+    },
 }
+
+_PART_TRANSFORM_CACHE: dict[str, dict[str, Any] | None] = {}
+
+
+def resolve_part_transform(
+    stl_path: Path,
+    default_transform: dict[str, Any],
+    part: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Return a part-specific canonical transform if present (e.g. meters-native Tacoma),
+    otherwise fall back to the workspace's default base_transform (Ridgeline cm/270deg).
+    """
+    if isinstance(part, dict):
+        stats = part.get("stats") or {}
+        if isinstance(stats, dict) and isinstance(stats.get("custom_transform"), dict):
+            return stats["custom_transform"]
+    tf_path = Path(stl_path).parent / "part_transform.json"
+    key = str(tf_path)
+    if key not in _PART_TRANSFORM_CACHE:
+        if tf_path.exists():
+            import json
+            try:
+                _PART_TRANSFORM_CACHE[key] = json.loads(tf_path.read_text(encoding="utf-8"))
+            except Exception:
+                _PART_TRANSFORM_CACHE[key] = None
+        else:
+            _PART_TRANSFORM_CACHE[key] = None
+    return _PART_TRANSFORM_CACHE[key] or default_transform
 
 LIFT_PRESETS: list[dict[str, Any]] = [
     {"lift_in": 0.0, "label": "Stock Height (0\")", "note": "Factory suspension"},

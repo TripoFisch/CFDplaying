@@ -20,10 +20,12 @@ export const PRESET_META = {
 };
 
 export const TIRE_SHORT_MAP = {
-  stock: 'Stock 29.6"',
+  stock: 'Stock Tires',
   at_30_5: '30.5" A/T Tires',
   at_31_6: '31.6" A/T Tires',
   mt_32_5: '32.5" M/T Tires',
+  at_33_0: '33.0" A/T Tires',
+  mt_35_0: '35.0" M/T Tires',
 };
 
 export function presetInfo(preset) {
@@ -161,6 +163,7 @@ export function shortPartName(name = '') {
     [/^Rear Hitch Cargo Carrier \(60x20in — Loaded Totes & Cooler\)$/i, 'Hitch Cargo Carrier (Loaded)'],
     [/^Rear Hitch 2-Bike Tray Rack \(w\/ 2 Mountain Bikes\)$/i, 'Hitch 2-Bike Rack (2 MTBs)'],
     [/^Bed Diamond-Plate Toolbox$/i, 'Bed Diamond Toolbox'],
+    [/^Toyota OEM Front Chin Air Dam/i, 'OEM Front Chin Air Dam'],
   ];
   for (const [rx, rep] of replacements) {
     if (rx.test(s)) return rep;
@@ -192,7 +195,7 @@ export function getRunModPartIds(run, partsById) {
     const p = partsById.get(pid);
     if (p) {
       if (p.role !== 'base') mods.push(pid);
-    } else if (pid !== '2dba0a5255') {
+    } else if (pid !== '2dba0a5255' && pid !== 'tacoma2024') {
       mods.push(pid);
     }
   }

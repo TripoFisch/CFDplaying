@@ -18,6 +18,7 @@ from .geometry import (
     compute_frontal_area_yz,
     export_ascii_stl_named,
     normalize_stance,
+    resolve_part_transform,
 )
 
 FOAM_HEADER = """/*--------------------------------*- C++ -*----------------------------------*\\
@@ -256,12 +257,13 @@ def build_openfoam_case(
     for part in ordered_parts:
         p_off = part_offsets.get(part["id"])
         slug = part["slug"]
+        part_tf = resolve_part_transform(Path(part["stl_path"]), base_transform, part)
         if part["role"] == "base" and want_rotating_wheels:
             if shared_yaw_pivot_x is None:
-                m0 = apply_stance_to_base_mesh(Path(part["stl_path"]), base_transform, stance, extra_yaw_deg=0.0, part_offset=p_off)
+                m0 = apply_stance_to_base_mesh(Path(part["stl_path"]), part_tf, stance, extra_yaw_deg=0.0, part_offset=p_off)
                 shared_yaw_pivot_x = float(m0.bounds.mean(axis=0)[0])
             body_m, wf_m, wr_m, wkin = apply_stance_to_base_split(
-                Path(part["stl_path"]), base_transform, stance, extra_yaw_deg=yaw_deg, part_offset=p_off, yaw_pivot_x=shared_yaw_pivot_x
+                Path(part["stl_path"]), part_tf, stance, extra_yaw_deg=yaw_deg, part_offset=p_off, yaw_pivot_x=shared_yaw_pivot_x
             )
             if wf_m is not None and wr_m is not None and wkin is not None:
                 # Export Body + Front Wheels + Rear Wheels as dedicated OpenFOAM patches!
@@ -297,14 +299,14 @@ def build_openfoam_case(
             tmesh = body_m
         elif part["role"] == "base":
             if shared_yaw_pivot_x is None:
-                m_no_yaw = apply_stance_to_base_mesh(Path(part["stl_path"]), base_transform, stance, extra_yaw_deg=0.0, part_offset=p_off)
+                m_no_yaw = apply_stance_to_base_mesh(Path(part["stl_path"]), part_tf, stance, extra_yaw_deg=0.0, part_offset=p_off)
                 shared_yaw_pivot_x = float(m_no_yaw.bounds.mean(axis=0)[0])
                 tmesh = m_no_yaw if abs(yaw_deg) <= 1e-4 else apply_stance_to_base_mesh(
-                    Path(part["stl_path"]), base_transform, stance, extra_yaw_deg=yaw_deg, part_offset=p_off, yaw_pivot_x=shared_yaw_pivot_x
+                    Path(part["stl_path"]), part_tf, stance, extra_yaw_deg=yaw_deg, part_offset=p_off, yaw_pivot_x=shared_yaw_pivot_x
                 )
             else:
                 tmesh = apply_stance_to_base_mesh(
-                    Path(part["stl_path"]), base_transform, stance, extra_yaw_deg=yaw_deg, part_offset=p_off, yaw_pivot_x=shared_yaw_pivot_x
+                    Path(part["stl_path"]), part_tf, stance, extra_yaw_deg=yaw_deg, part_offset=p_off, yaw_pivot_x=shared_yaw_pivot_x
                 )
         else:
             raw_mesh = trimesh.load(part["stl_path"], force="mesh")
@@ -314,10 +316,10 @@ def build_openfoam_case(
                 )
             eff_off = apply_stance_to_mod_offset(p_off, stance, base_part_dir)
             if shared_yaw_pivot_x is None:
-                m_no_yaw = apply_canonical_transform(raw_mesh, base_transform, extra_yaw_deg=0.0, part_offset=eff_off)
+                m_no_yaw = apply_canonical_transform(raw_mesh, part_tf, extra_yaw_deg=0.0, part_offset=eff_off)
                 shared_yaw_pivot_x = float(m_no_yaw.bounds.mean(axis=0)[0])
             tmesh = apply_canonical_transform(
-                raw_mesh, base_transform, extra_yaw_deg=yaw_deg, part_offset=eff_off, yaw_pivot_x=shared_yaw_pivot_x
+                raw_mesh, part_tf, extra_yaw_deg=yaw_deg, part_offset=eff_off, yaw_pivot_x=shared_yaw_pivot_x
             )
         out_stl = tri_dir / f"{slug}.stl"
         export_ascii_stl_named(tmesh, slug, out_stl)

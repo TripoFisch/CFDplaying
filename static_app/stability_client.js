@@ -31,10 +31,12 @@ export const BASE_VEHICLE_DEFAULTS = {
 };
 
 export const TIRE_PRESETS_WB = {
-  stock:   { short: 'Stock 29.6"', od_in: 29.6, width_mm: 245.0, extra_lbs: 0.0 },
+  stock:   { short: 'Stock',       od_in: 29.6, width_mm: 245.0, extra_lbs: 0.0 },
   at_30_5: { short: '30.5" A/T',   od_in: 30.5, width_mm: 265.0, extra_lbs: 24.0 },
   at_31_6: { short: '31.6" A/T',   od_in: 31.6, width_mm: 265.0, extra_lbs: 48.0 },
   mt_32_5: { short: '32.5" M/T',   od_in: 32.5, width_mm: 275.0, extra_lbs: 72.0 },
+  at_33_0: { short: '33.0" A/T',   od_in: 33.0, width_mm: 285.0, extra_lbs: 60.0 },
+  mt_35_0: { short: '35.0" M/T',   od_in: 35.0, width_mm: 318.0, extra_lbs: 112.0 },
 };
 
 function crosswindCy(yawRad) {
@@ -55,15 +57,16 @@ export function analyzeWeightBalanceClient({
   weightOverrides = {}, // { part_id: lbs }
   payloadCfg = {},
   cfdMetrics = null,
+  vehicleDefaults = null,
 }) {
+  const veh = { ...BASE_VEHICLE_DEFAULTS, ...(vehicleDefaults || {}) };
   const liftIn = Math.max(0, Math.min(6, parseFloat(stance?.lift_in || 0) || 0));
   const tireKey = TIRE_PRESETS_WB[stance?.tire_size] ? stance.tire_size : 'stock';
   const tireInfo = TIRE_PRESETS_WB[tireKey];
-  const tireOdGainM = 0.5 * (tireInfo.od_in - 29.6) * 0.0254;
-  const tireWidthGainM = (tireInfo.width_mm - 245.0) * 0.001;
+  const tireOdGainM = tireKey === 'stock' ? 0 : 0.5 * (tireInfo.od_in - 29.6) * 0.0254;
+  const tireWidthGainM = tireKey === 'stock' ? 0 : (tireInfo.width_mm - 245.0) * 0.001;
   const dzBodyM = liftIn * 0.0254 + tireOdGainM;
 
-  const veh = BASE_VEHICLE_DEFAULTS;
   const xFront = veh.x_front_axle_m;
   const xRear = veh.x_rear_axle_m;
   const wheelbaseM = xRear - xFront;

@@ -15,6 +15,7 @@ from .geometry import (
     apply_canonical_transform,
     apply_stance_to_mod_offset,
     normalize_stance,
+    resolve_part_transform,
     stance_body_lift_m,
 )
 
@@ -23,29 +24,91 @@ G_ACCEL = 9.80665
 M_TO_IN = 39.3700787
 MPH_TO_MS = 0.44704
 
-# Mk2 Honda Ridgeline AWD (2017–2026) published & CAD-measured baseline parameters
-BASE_VEHICLE_DEFAULTS: dict[str, Any] = {
-    "name": "Honda Ridgeline AWD (Mk2)",
-    "curb_weight_lbs": 4480.0,
-    "gvwr_lbs": 6019.0,
-    "front_gawr_lbs": 3197.0,
-    "rear_gawr_lbs": 3263.0,
-    "roof_dynamic_limit_lbs": 165.0,
-    "front_weight_frac": 0.58,          # Factory ~58/42 F/R curb split
-    "stock_cg_height_m": 0.648,         # ~25.5" factory unibody pickup CG height
-    "x_front_axle_m": 0.9684,           # Measured directly from base CAD front wheel hub
-    "x_rear_axle_m": 4.1293,            # Measured directly from base CAD rear wheel hub
-    "stock_track_m": 1.684,             # 66.3" factory track width
-    "unsprung_wheels_lbs": 240.0,       # ~60 lbs/corner stock 18" wheel + 245/60R18 tire
-    "roll_stiffness_nm_rad": 65000.0,   # Mk2 Ridgeline unibody coil-spring + swaybar total roll stiffness [N*m/rad]
-    "roll_center_z_m": 0.30,            # Nominal front/rear average roll center height above road [m]
-    "tire_sidewall_factor": 0.95,       # Tire contact-patch lateral compliance under high load transfer
-    "max_susp_roll_deg": 16.0,          # Bump-stop / swaybar max suspension body lean angle [deg]
-    "base_side_area_m2": 5.35,          # Mk2 Ridgeline side silhouette area [m^2]
-    "base_side_cp_x_m": 2.48,           # Side aerodynamic pressure center X [m]
-    "base_side_cp_z_m": 0.96,           # Side aerodynamic pressure center Z [m]
-    "base_ref_area_m2": 2.98,           # Nominal frontal area [m^2]
+# Multi-vehicle published & CAD-measured baseline parameters
+VEHICLE_SPECS: dict[str, dict[str, Any]] = {
+    "ridgeline_mk2": {
+        "id": "ridgeline_mk2",
+        "base_part_id": "2dba0a5255",
+        "name": "Honda Ridgeline AWD (Mk2)",
+        "short_name": "Honda Ridgeline",
+        "subtitle": "2017–2026 Mk2 AWD · 5-ft Bed · Unibody Pickup",
+        "curb_weight_lbs": 4480.0,
+        "gvwr_lbs": 6019.0,
+        "front_gawr_lbs": 3197.0,
+        "rear_gawr_lbs": 3263.0,
+        "roof_dynamic_limit_lbs": 165.0,
+        "front_weight_frac": 0.58,
+        "stock_cg_height_m": 0.648,
+        "x_front_axle_m": 0.9684,
+        "x_rear_axle_m": 4.1293,
+        "stock_track_m": 1.684,
+        "unsprung_wheels_lbs": 240.0,
+        "roll_stiffness_nm_rad": 65000.0,
+        "roll_center_z_m": 0.30,
+        "tire_sidewall_factor": 0.95,
+        "max_susp_roll_deg": 16.0,
+        "base_side_area_m2": 5.35,
+        "base_side_cp_x_m": 2.48,
+        "base_side_cp_z_m": 0.96,
+        "base_ref_area_m2": 2.98,
+        "ref_mpg": 21.0,
+        "stock_tire_label": "Stock 29.6\" Tires",
+        "source_credit": "",
+    },
+    "tacoma_2024": {
+        "id": "tacoma_2024",
+        "base_part_id": "tacoma2024",
+        "name": "2024 Toyota Tacoma TRD Sport 4WD",
+        "short_name": "2024 Toyota Tacoma",
+        "subtitle": "4th Gen (2024–2026) Double Cab · 5-ft Bed · Body-on-Frame",
+        "curb_weight_lbs": 4530.0,
+        "gvwr_lbs": 6005.0,
+        "front_gawr_lbs": 3195.0,
+        "rear_gawr_lbs": 3420.0,
+        "roof_dynamic_limit_lbs": 165.0,
+        "front_weight_frac": 0.57,
+        "stock_cg_height_m": 0.705,
+        "x_front_axle_m": 0.8658,
+        "x_rear_axle_m": 4.2428,
+        "stock_track_m": 1.679,
+        "unsprung_wheels_lbs": 280.0,
+        "roll_stiffness_nm_rad": 62000.0,
+        "roll_center_z_m": 0.34,
+        "tire_sidewall_factor": 0.94,
+        "max_susp_roll_deg": 17.0,
+        "base_side_area_m2": 5.55,
+        "base_side_cp_x_m": 2.55,
+        "base_side_cp_z_m": 1.02,
+        "base_ref_area_m2": 3.12,
+        "ref_mpg": 20.0,
+        "stock_tire_label": "Stock 31.6\" Tires",
+        "source_credit": "https://cults3d.com/en/3d-model/game/toyota-tacoma-trd-sport-2024",
+    },
 }
+
+BASE_VEHICLE_DEFAULTS: dict[str, Any] = VEHICLE_SPECS["ridgeline_mk2"]
+
+
+def infer_vehicle_id_for_part(part: dict[str, Any]) -> str:
+    stats = part.get("stats") or {}
+    if isinstance(stats, dict) and stats.get("vehicle_id"):
+        return str(stats["vehicle_id"])
+    pid = str(part.get("id") or "").lower()
+    name = str(part.get("name") or "").lower()
+    if pid.startswith("tac") or "tacoma" in name:
+        return "tacoma_2024"
+    return "ridgeline_mk2"
+
+
+def infer_vehicle_id_for_parts(parts: list[dict[str, Any]]) -> str:
+    for p in parts:
+        if p.get("role") == "base":
+            return infer_vehicle_id_for_part(p)
+    for p in parts:
+        vid = infer_vehicle_id_for_part(p)
+        if vid != "ridgeline_mk2":
+            return vid
+    return "ridgeline_mk2"
 
 # Real-world published/measured accessory weights [lbs] (user can override any item live!)
 DEFAULT_WEIGHT_PATTERNS: list[tuple[str, float, bool]] = [
@@ -97,14 +160,17 @@ DEFAULT_WEIGHT_PATTERNS: list[tuple[str, float, bool]] = [
     (r"mud\s*flap|splash\s*guard", 6.0, False),
     (r"hood.*deflector|bug\s*shield", 5.0, False),
     (r"sunroof.*visor|wind\s*deflector", 4.0, False),
+    (r"air\s*dam|chin\s*spoiler", 4.0, False),
 ]
 
-# Extra weight per set of 4 tires vs stock 245/60R18 [lbs]
+# Extra weight per set of 4 tires vs stock [lbs]
 TIRE_EXTRA_WEIGHT_LBS: dict[str, float] = {
     "stock": 0.0,
     "at_30_5": 24.0,    # +6 lbs/tire
     "at_31_6": 48.0,    # +12 lbs/tire
     "mt_32_5": 72.0,    # +18 lbs/tire
+    "at_33_0": 60.0,    # +15 lbs/tire
+    "mt_35_0": 112.0,   # +28 lbs/tire
 }
 
 # Cache lightweight canonical bounding box + side-projected sail area per part STL
@@ -235,8 +301,9 @@ def analyze_weight_balance_stability(
     tire_od_gain_m = 0.5 * (float(tire_info["od_in"]) - 29.6) * 0.0254
     tire_width_gain_m = (float(tire_info["width_mm"]) - 245.0) * 0.001
 
-    # Vehicle chassis geometry (adjusted for lift & wider tires)
-    veh = BASE_VEHICLE_DEFAULTS
+    # Vehicle chassis geometry (multi-vehicle aware, adjusted for lift & wider tires)
+    veh_id = infer_vehicle_id_for_parts(parts)
+    veh = VEHICLE_SPECS.get(veh_id, BASE_VEHICLE_DEFAULTS)
     x_front = veh["x_front_axle_m"]
     x_rear = veh["x_rear_axle_m"]
     wheelbase_m = x_rear - x_front
@@ -383,7 +450,8 @@ def analyze_weight_balance_stability(
         pid = p["id"]
         def_w, is_roof = default_weight_for_part(p)
         w_lbs = max(0.0, float(weight_overrides.get(pid, def_w)))
-        geo = _compute_part_geo_props(p, base_transform)
+        eff_tf = resolve_part_transform(Path(p["stl_path"]), base_transform, p)
+        geo = _compute_part_geo_props(p, eff_tf)
         eff_off = apply_stance_to_mod_offset(part_offsets.get(pid), st, base_dir) or {}
         dx_m = float(eff_off.get("dx_in", 0.0) or 0.0) * 0.0254
         dy_m = float(eff_off.get("dy_in", 0.0) or 0.0) * 0.0254

@@ -14,8 +14,8 @@ import {
   stanceKeyFromConfig,
   stanceLabelFromKey,
   yawLabelFromKey,
-} from './faceted.js?v=13';
-import { analyzeWeightBalanceClient } from './stability_client.js';
+} from './faceted.js?v=14';
+import { analyzeWeightBalanceClient } from './stability_client.js?v=2';
 
 const el = (id) => document.getElementById(id);
 
@@ -43,6 +43,10 @@ const FIELD_META = {
 
 const state = {
   manifest: null,
+  vehicles: [],
+  activeVehicleId: 'ridgeline_mk2',
+  allParts: [],
+  allRuns: [],
   parts: [],
   partsById: new Map(),
   runs: [],
@@ -320,11 +324,118 @@ function buildTruckWindCompassSvg(yawOptions, activeYawKey) {
   `;
 }
 
+function activeVehicleSpec() {
+  return (state.vehicles || []).find(v => v.id === state.activeVehicleId)
+    || state.manifest?.vehicle_defaults
+    || { id: 'ridgeline_mk2', name: 'Honda Ridgeline AWD (Mk2)', short_name: 'Honda Ridgeline', curb_weight_lbs: 4480, ref_mpg: 21.0 };
+}
+
+function renderVehicleSwitcher() {
+  const host = el('vehicle-switcher');
+  if (!host) return;
+  const vehicles = state.vehicles || [];
+  if (vehicles.length <= 1) {
+    host.classList.add('hidden');
+    return;
+  }
+  host.classList.remove('hidden');
+  host.innerHTML = vehicles.map(v => {
+    const cnt = (state.allRuns || []).filter(r => (r.vehicle_id || 'ridgeline_mk2') === v.id).length;
+    const isAct = v.id === state.activeVehicleId;
+    return `
+      <button type="button" class="veh-pill${isAct ? ' active' : ''}" data-vid="${v.id}" title="${v.subtitle || v.name}">
+        <span>${v.short_name || v.name}</span>
+        <span class="veh-pill-cnt">${cnt > 0 ? cnt : 'Queue'}</span>
+      </button>
+    `;
+  }).join('');
+  host.querySelectorAll('.veh-pill').forEach(btn => {
+    btn.addEventListener('click', () => {
+      if (btn.dataset.vid !== state.activeVehicleId) {
+        selectVehicle(btn.dataset.vid);
+      }
+    });
+  });
+}
+
+function selectVehicle(vid) {
+  state.activeVehicleId = vid;
+  const spec = activeVehicleSpec();
+  state.parts = (state.allParts || []).filter(p => (p.vehicle_id || 'ridgeline_mk2') === vid);
+  state.partsById = new Map(state.parts.map(p => [p.id, p]));
+  state.runs = (state.allRuns || []).filter(r => (r.vehicle_id || 'ridgeline_mk2') === vid);
+  state.runsById = new Map(state.runs.map(r => [r.id, r]));
+
+  // Reset per-vehicle UI selections cleanly
+  state.facetStance = null;
+  state.facetPartIds.clear();
+  state.facetTier = 'all';
+  state.facetSpeed = 'all';
+  state.facetYaw = 'all';
+  state.facetSelectedRunId = null;
+  state.pinnedRunIds = [];
+  state.wbWeightOverrides = {};
+  state.activeRunId = null;
+  state.wbRunId = null;
+
+  if (el('brand-title')) el('brand-title').textContent = `${spec.short_name || spec.name} Wind Tunnel`;
+  if (el('config-heading')) el('config-heading').textContent = `Configure Your ${spec.short_name || spec.name}`;
+  if (el('wb-curb') && spec.curb_weight_lbs) el('wb-curb').value = Math.round(spec.curb_weight_lbs);
+  if (el('multi-ref-mpg') && spec.ref_mpg) el('multi-ref-mpg').value = Number(spec.ref_mpg).toFixed(1);
+  if (el('winners-ref-mpg') && spec.ref_mpg) el('winners-ref-mpg').value = Number(spec.ref_mpg).toFixed(1);
+
+  const modCount = state.parts.filter(p => p.role !== 'base').length;
+  el('pill-dataset').textContent = `${state.runs.length} Runs · ${modCount} Mod${modCount === 1 ? '' : 's'}`;
+
+  const defRun = pickDefaultStockRun();
+  if (defRun) {
+    state.activeRunId = defRun.id;
+    state.wbRunId = defRun.id;
+  }
+  renderVehicleSwitcher();
+  renderFacetConfigurator();
+  renderPinTrayAndCompare();
+  renderWinnersTab();
+  if (state.activeRunId) selectResultRun(state.activeRunId);
+  switchTab('compare');
+}
+
 function renderFacetConfigurator() {
   const grid = el('facet-columns-grid');
   const activeStrip = el('facet-active-strip');
   const matchBanner = el('facet-match-banner');
   if (!grid || !activeStrip || !matchBanner) return;
+
+  if (!state.runs.length) {
+    const spec = activeVehicleSpec();
+    const windBar = el('facet-wind-bar');
+    if (windBar) windBar.innerHTML = '';
+    activeStrip.innerHTML = `<span class="facet-base-pill">${spec.name}</span><span class="hint">Wind tunnel simulations are queued &amp; running — results auto-publish here as soon as the first run finishes!</span>`;
+    grid.innerHTML = '';
+    matchBanner.innerHTML = `
+      <div class="veh-empty-stage">
+        <div>
+          ${spec.preview_img ? `<img src="${spec.preview_img}" alt="${spec.name} 3D CAD Model" />` : '<div class="empty-state">3D CAD Ready</div>'}
+        </div>
+        <div style="display:flex;flex-direction:column;gap:10px;">
+          <div>
+            <span class="badge badge-cyan">NEW VEHICLE · WIND TUNNEL QUEUED</span>
+            <h2 style="margin:6px 0 4px;font-size:20px;color:#f8fafc;">${spec.name}</h2>
+            <div class="hint">${spec.subtitle || ''}</div>
+          </div>
+          <p style="margin:0;color:#cbd5e1;font-size:13px;line-height:1.6;">
+            Full-scale 3D CAD exterior, ladder chassis, TRD Sport wheels, and separate toggleable <strong>OEM Front Chin Air Dam</strong> are prepped and queued for OpenFOAM CFD (ULTIMATE Air Dam ON vs. OFF + full 360° Crosswind &amp; Tailwind Polar).
+          </p>
+          ${spec.source_credit ? `<div class="hint">Base 3D Model Credit: <a href="${spec.source_credit}" target="_blank" rel="noopener" style="color:#38bdf8;">${spec.source_credit} ↗</a></div>` : ''}
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:4px;">
+            <button type="button" class="btn-primary" id="btn-back-ridgeline">← Explore Honda Ridgeline Runs</button>
+          </div>
+        </div>
+      </div>
+    `;
+    el('btn-back-ridgeline')?.addEventListener('click', () => selectVehicle('ridgeline_mk2'));
+    return;
+  }
 
   const index = buildFacetIndex(state.runs, state.parts);
   const evalState = evaluateFacetState(index, {
@@ -1901,6 +2012,7 @@ function refreshStabilityUI() {
     weightOverrides: state.wbWeightOverrides,
     payloadCfg,
     cfdMetrics: wbCfdMetrics,
+    vehicleDefaults: activeVehicleSpec(),
   });
 
   // Mounted Accessory Weight Inputs
@@ -2146,21 +2258,10 @@ async function boot() {
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const manifest = await res.json();
     state.manifest = manifest;
-    state.parts = manifest.parts || [];
-    state.partsById = new Map(state.parts.map(p => [p.id, p]));
-    state.runs = manifest.runs || [];
-    state.runsById = new Map(state.runs.map(r => [r.id, r]));
-
-    el('pill-dataset').textContent = `${state.runs.length} Wind-Tunnel Runs · ${state.parts.length - 1} Mods`;
-    const defRun = pickDefaultStockRun();
-    if (defRun) {
-      state.activeRunId = defRun.id;
-      state.wbRunId = defRun.id;
-    }
-    renderFacetConfigurator();
-    renderPinTrayAndCompare();
-    renderWinnersTab();
-    if (state.activeRunId) selectResultRun(state.activeRunId);
+    state.allParts = manifest.parts || [];
+    state.allRuns = manifest.runs || [];
+    state.vehicles = manifest.vehicles || [manifest.vehicle_defaults].filter(Boolean);
+    selectVehicle('ridgeline_mk2');
   } catch (err) {
     el('pill-dataset').textContent = 'Dataset load error';
     el('facet-match-banner').innerHTML = `<div class="facet-match-banner subset"><div class="facet-match-title">Failed to load CFD dataset: ${err.message}</div></div>`;

@@ -53,6 +53,7 @@ from .geometry import (
     apply_stance_to_mod_offset,
     compute_canonical_offset_for_base,
     compute_frontal_area_yz,
+    resolve_part_transform,
     compute_mesh_stats,
     inspect_3dm_layers,
     is_stock_stance,
@@ -436,7 +437,7 @@ def api_get_part_stl(
         return FileResponse(str(stl_path), media_type="application/octet-stream", filename=f"{part['slug']}.stl")
 
     # Serve full-fidelity transformed STL with bounded LRU cache (avoids re-parsing 1.4M-tri base truck on every Garage reload)
-    tf = get_setting("base_transform")
+    tf = resolve_part_transform(stl_path, get_setting("base_transform"), part)
     stance = normalize_stance({"lift_in": lift_in, "tire_size": tire_size})
     p_off = {"dx_in": dx_in, "dy_in": dy_in, "dz_in": dz_in, "dyaw_deg": dyaw_deg}
     cache_key = (
