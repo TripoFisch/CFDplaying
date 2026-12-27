@@ -3,17 +3,18 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>TruckCFD Wind Tunnel Explorer — TripoFisch CFD Lab</title>
-  <link rel="stylesheet" href="./styles.css?v=12" />
+  <title>Boxfish — 3D Truck Wind Tunnel Explorer · TripoFisch</title>
+  <link rel="icon" type="image/png" href="./assets/boxfish-icon.png" />
+  <link rel="stylesheet" href="./styles.css?v=13" />
   <script src="./vendor/plotly-2.35.2.min.js"></script>
 </head>
 <body>
   <header class="topbar">
     <div class="brand">
-      <div class="brand-mark">CFD</div>
+      <img class="brand-logo" src="./assets/boxfish-icon.png" alt="Boxfish logo" width="38" height="38" />
       <div>
-        <div class="brand-title" id="brand-title">TruckCFD Wind Tunnel Explorer</div>
-        <div class="brand-sub" id="brand-sub">OpenFOAM Aerodynamics, 3D Streamers &amp; Stability Lab · TripoFisch</div>
+        <div class="brand-title" id="brand-title">Boxfish</div>
+        <div class="brand-sub" id="brand-sub">OpenFOAM 3D Wind Tunnel, Streamers &amp; Stability Lab · TripoFisch</div>
       </div>
     </div>
 
@@ -29,7 +30,8 @@
 
     <div class="sys-pills">
       <span class="pill ok" id="pill-dataset">Loading dataset...</span>
-      <a class="pill" href="https://tripofisch.com/windtunnel/" style="text-decoration:none;">← TripoFisch</a>
+      <a class="pill pill-link" href="https://tripofisch.com/fish/boxfish/">About this fish →</a>
+      <a class="pill pill-link" href="https://tripofisch.com/boxfish/">← Boxfish</a>
     </div>
   </header>
 
@@ -349,8 +351,15 @@
             <li><strong>2024 Toyota Tacoma TRD Sport 4WD (4th Gen, 2024–2026):</strong> Double Cab 5-ft Short Bed scaled 1:8 → full-scale meters with full ladder chassis, TRD Sport wheels, and toggleable OEM front chin air dam. Starting 3D model credit: <a href="https://cults3d.com/en/3d-model/game/toyota-tacoma-trd-sport-2024" target="_blank" rel="noopener" style="color:#38bdf8;">Toyota Tacoma TRD Sport 2024 on Cults3D ↗</a>.</li>
           </ul>
         </div>
+        <div class="card" style="background:#0d1320;margin-top:14px;">
+          <h3>Why Boxfish (<em>Ostracion cubicus</em>)?</h3>
+          <p style="color:#cbd5e1;line-height:1.65;margin:0;">
+            The yellow boxfish (<em>Ostracion cubicus</em>) is one of the best CFD stories in nature. Researchers used computational fluid dynamics and flow-tank experiments (Van Wassenbergh et al., 2015, <em>Journal of the Royal Society Interface</em>) to test why its rigid, boxy carapace works so well on coral reefs—and discovered that hydrodynamic instability around the box helps the fish maneuver rapidly rather than locking it onto a straight course. <a href="https://tripofisch.com/fish/boxfish/" style="color:#38bdf8;">Read the full Boxfish story on TripoFisch →</a>
+          </p>
+        </div>
         <div style="margin-top:14px;display:flex;gap:12px;flex-wrap:wrap;">
-          <a class="btn-primary" style="text-decoration:none;" href="https://tripofisch.com/windtunnel/">← Project Overview on TripoFisch.com</a>
+          <a class="btn-primary" style="text-decoration:none;" href="https://tripofisch.com/boxfish/">← Boxfish Overview on TripoFisch.com</a>
+          <a class="btn-secondary" style="text-decoration:none;" href="https://tripofisch.com/fish/boxfish/">About the Yellow Boxfish →</a>
           <a class="btn-secondary" style="text-decoration:none;" href="https://github.com/TripoFisch/CFDplaying" target="_blank" rel="noopener">Source Code on GitHub ↗</a>
         </div>
       </div>
@@ -486,6 +495,6 @@
     </div>
   </div>
 
-  <script type="module" src="./app.js?v=15"></script>
+  <script type="module" src="./app.js?v=16"></script>
 </body>
 </html>

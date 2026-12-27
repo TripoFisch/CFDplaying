@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Atomically deploy the exported static TruckCFD Web Explorer from cfd-compute -> CT 703
-(/srv/tripofisch/current/windtunnel-app/), matching the TripoFisch sub-app deploy model.
+"""Atomically deploy the exported static Boxfish 3D Wind Tunnel Explorer from cfd-compute -> CT 703
+(/srv/tripofisch/current/boxfish-app/), matching the TripoFisch sub-app deploy model.
 
 Usage:
     python scripts/deploy_tripofisch.py              # Re-run incremental export on cfd-compute + deploy to CT 703
@@ -17,7 +17,7 @@ import sys
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-REMOTE_SUBDIR = "windtunnel-app"
+REMOTE_SUBDIR = "boxfish-app"
 COMPUTE_EXPORT_DIR = "/srv/cfd/static_export"
 
 
@@ -67,8 +67,8 @@ from pathlib import Path
 cur = Path('/srv/tripofisch/current').resolve()
 assert cur.is_dir(), cur
 target = cur / {REMOTE_SUBDIR!r}
-staging = Path(tempfile.mkdtemp(prefix='.deploy-windtunnel-', dir=str(cur)))
-old = cur / '.old-windtunnel-app'
+staging = Path(tempfile.mkdtemp(prefix='.deploy-boxfish-', dir=str(cur)))
+old = cur / '.old-boxfish-app'
 try:
     os.chmod(staging, 0o755)
     data = sys.stdin.buffer.read()

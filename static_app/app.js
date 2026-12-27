@@ -378,7 +378,8 @@ function selectVehicle(vid) {
   state.activeRunId = null;
   state.wbRunId = null;
 
-  if (el('brand-title')) el('brand-title').textContent = `${spec.short_name || spec.name} Wind Tunnel`;
+  if (el('brand-title')) el('brand-title').textContent = 'Boxfish';
+  if (el('brand-sub')) el('brand-sub').textContent = `${spec.short_name || spec.name} · OpenFOAM 3D Wind Tunnel & Stability Lab`;
   if (el('config-heading')) el('config-heading').textContent = `Configure Your ${spec.short_name || spec.name}`;
   if (el('wb-curb') && spec.curb_weight_lbs) el('wb-curb').value = Math.round(spec.curb_weight_lbs);
   if (el('multi-ref-mpg') && spec.ref_mpg) el('multi-ref-mpg').value = Number(spec.ref_mpg).toFixed(1);
