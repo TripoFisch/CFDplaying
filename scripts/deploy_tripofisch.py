@@ -120,11 +120,78 @@ except Exception:
     print(f"  Deployed {res['files']} files ({res['bytes'] / (1024 * 1024):.2f} MB) atomically to {res['target']}!")
 
 
+def deploy_ui_only_to_ct703() -> None:
+    """Fast 2-second spot update of frontend shell files (static_app/ + web/faceted.js) on CT 703 & cfd-compute."""
+    import io, tarfile
+
+    print("[ui-only] Packing static_app/ + web/faceted.js...")
+    buf = io.BytesIO()
+    with tarfile.open(fileobj=buf, mode="w:gz") as tar:
+        for src in (REPO_ROOT / "static_app").rglob("*"):
+            if src.is_file():
+                rel = src.relative_to(REPO_ROOT / "static_app").as_posix()
+                tar.add(src, arcname=rel)
+        faceted = REPO_ROOT / "web" / "faceted.js"
+        if faceted.exists():
+            tar.add(faceted, arcname="faceted.js")
+    payload = buf.getvalue()
+    print(f"  UI bundle: {len(payload) / 1024:.1f} KB gzipped")
+
+    # Also keep cfd-compute copy in sync for next full export
+    subprocess.run(
+        ["scp", "-r", str(REPO_ROOT / "static_app") + "/.", "cfd-compute:/opt/cfd-studio/static_app/"],
+        check=True,
+    )
+    subprocess.run(
+        ["scp", str(REPO_ROOT / "web" / "faceted.js"), "cfd-compute:/opt/cfd-studio/web/faceted.js"],
+        check=True,
+    )
+
+    remote_py = f"""
+import io, json, os, sys, tarfile
+from pathlib import Path
+
+target = Path('/srv/tripofisch/current').resolve() / {REMOTE_SUBDIR!r}
+assert target.is_dir(), target
+data = sys.stdin.buffer.read()
+count = 0
+with tarfile.open(fileobj=io.BytesIO(data), mode='r:gz') as tar:
+    for m in tar.getmembers():
+        if not m.isfile():
+            continue
+        rel = Path(m.name)
+        assert '..' not in rel.parts and not rel.is_absolute()
+        dst = target / rel
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        dst.write_bytes(tar.extractfile(m).read())
+        os.chmod(dst, 0o644)
+        count += 1
+print(json.dumps({{"target": str(target), "files": count}}))
+"""
+    b64 = base64.b64encode(remote_py.encode("utf-8")).decode("ascii")
+    cmd = f"pct exec 703 -- python3 -c \"import base64; exec(base64.b64decode('{b64}').decode())\""
+    proc = subprocess.run(
+        ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=20", "webserver", cmd],
+        input=payload,
+        capture_output=True,
+    )
+    if proc.returncode != 0:
+        sys.stderr.write(proc.stdout.decode("utf-8", errors="replace"))
+        sys.stderr.write(proc.stderr.decode("utf-8", errors="replace"))
+        raise SystemExit(f"UI-only upload to CT 703 failed (rc={proc.returncode})")
+    res = json.loads(proc.stdout.decode("utf-8"))
+    print(f"  Updated {res['files']} UI files live in {res['target']}!")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--skip-export", action="store_true")
     parser.add_argument("--force-export", action="store_true")
+    parser.add_argument("--ui-only", action="store_true", help="Fast spot-deploy of static_app/ + faceted.js only")
     args = parser.parse_args()
+    if args.ui_only:
+        deploy_ui_only_to_ct703()
+        return
     if not args.skip_export:
         sync_frontend_and_export(force=args.force_export)
     deploy_to_ct703()

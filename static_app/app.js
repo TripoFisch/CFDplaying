@@ -72,6 +72,21 @@ const state = {
     search: '',
     sortCol: 'drag_n',
     sortDir: 'asc',
+    // Collapsible column groups (starts compact so zero left-right scrolling!)
+    expanded: {
+      analysis: false,     // expands Solver, Cells (M), Road & Wheels, Acoustics under Mesh Tier
+      drag_detail: false,  // expands Drag (lbf), Cd, CdA, Area, Aero HP under Drag (N)
+      forces_noise: false, // expands Lift (N), Cl, Side (N), Cs, Noise (dB)
+    },
+    // Individual collapsible mod/stance columns (all false => compact "Build / Mods" summary col!)
+    openModCols: {
+      stance: false,
+      covers: false,
+      bed_racks: false,
+      roof_racks: false,
+      cargo_tents: false,
+      exterior_hitch: false,
+    },
   },
   // Active Run Inspection (Slices + 3D + W&B)
   activeRunId: null,
@@ -1986,6 +2001,180 @@ function buildMegaRows() {
   });
 }
 
+const MEGA_MOD_COL_IDS = ['stance', 'covers', 'bed_racks', 'roof_racks', 'cargo_tents', 'exterior_hitch'];
+
+const MEGA_MOD_SHORT = {
+  stance: 'Stance',
+  covers: 'Bed Cover',
+  bed_racks: 'Bed Rack',
+  roof_racks: 'Roof Rack',
+  cargo_tents: 'Tent / Cargo',
+  exterior_hitch: 'Exterior / Hitch',
+};
+
+function getVisibleMegaColumns() {
+  const exp = state.mega.expanded;
+  const openMods = state.mega.openModCols;
+  const anyModOpen = MEGA_MOD_COL_IDS.some(id => openMods[id]);
+  const allModsOpen = MEGA_MOD_COL_IDS.every(id => openMods[id]);
+  const colById = new Map(MEGA_COLUMNS.map(c => [c.id, c]));
+  const cols = [];
+
+  // 1. Vehicle (always sticky)
+  cols.push(colById.get('vehicle'));
+
+  // 2. Mesh Tier + collapsible Analysis Details (4 cols)
+  cols.push({
+    ...colById.get('tier'),
+    expandGroup: 'analysis',
+    expandCount: 4,
+    isExpanded: exp.analysis,
+    expandTitle: exp.analysis ? 'Collapse analysis detail columns' : 'Open Solver, Cells (M), Road & Wheels, Acoustics',
+  });
+  if (exp.analysis) {
+    for (const id of ['analysis_method', 'cells_m', 'road_wheels', 'acoustics_mode']) {
+      cols.push({ ...colById.get(id), isDetailCol: true });
+    }
+  }
+
+  // 3. Speed & Yaw (always compact)
+  cols.push(colById.get('speed_mph'));
+  cols.push(colById.get('yaw_deg'));
+
+  // 4. Stance & Accessories: either compact "Build / Mods" summary (+6) OR whichever individual mod columns are opened!
+  if (!anyModOpen) {
+    cols.push({
+      id: 'title',
+      label: 'Build / Mods',
+      type: 'text',
+      defaultDir: 'asc',
+      expandGroup: 'all_mods',
+      expandCount: 6,
+      isExpanded: false,
+      expandTitle: 'Open all 6 Stance & Accessory class columns (or pick single columns above)',
+    });
+  } else {
+    let firstMod = true;
+    for (const id of MEGA_MOD_COL_IDS) {
+      if (!openMods[id]) continue;
+      cols.push({
+        ...colById.get(id),
+        isDetailCol: true,
+        expandGroup: firstMod ? 'all_mods' : null,
+        expandCount: allModsOpen ? 6 : MEGA_MOD_COL_IDS.filter(k => !openMods[k]).length,
+        isExpanded: allModsOpen,
+        expandTitle: allModsOpen ? 'Collapse Stance & Accessories back to Build / Mods summary' : 'Open remaining accessory class columns',
+      });
+      firstMod = false;
+    }
+  }
+
+  // 5. Est. Hwy MPG & MPG Δ
+  cols.push(colById.get('est_mpg'));
+  cols.push(colById.get('delta_mpg'));
+
+  // 6. Drag (N) & Drag Δ (N) + collapsible Drag / Cd / HP details (5 cols)
+  cols.push(colById.get('drag_n'));
+  cols.push({
+    ...colById.get('delta_drag_n'),
+    expandGroup: 'drag_detail',
+    expandCount: 5,
+    isExpanded: exp.drag_detail,
+    expandTitle: exp.drag_detail ? 'Collapse Drag (lbf), Cd, CdA, Area, Aero HP' : 'Open Drag (lbf), Cd, CdA (m²), Area (m²), Aero HP',
+  });
+  if (exp.drag_detail) {
+    for (const id of ['drag_lbf', 'cd', 'cda_m2', 'ref_area_m2', 'aero_power_hp']) {
+      cols.push({ ...colById.get(id), isDetailCol: true });
+    }
+  }
+
+  // 7. Lift / Side / Noise (5 cols) — collapsed stub OR expanded!
+  if (!exp.forces_noise) {
+    cols.push({
+      id: '__stub_forces_noise',
+      label: 'Lift / Side / Noise',
+      type: 'stub',
+      expandGroup: 'forces_noise',
+      expandCount: 5,
+      isExpanded: false,
+      expandTitle: 'Open Lift (N), Cl, Side (N), Cs, Noise (dB)',
+    });
+  } else {
+    cols.push({
+      ...colById.get('lift_n'),
+      isDetailCol: true,
+      expandGroup: 'forces_noise',
+      expandCount: 5,
+      isExpanded: true,
+      expandTitle: 'Collapse Lift, Side Force & Noise columns',
+    });
+    for (const id of ['cl', 'side_force_n', 'cs', 'noise_db']) {
+      cols.push({ ...colById.get(id), isDetailCol: true });
+    }
+  }
+
+  return cols;
+}
+
+function toggleMegaGroup(grp) {
+  if (grp === 'all_mods') {
+    const allOpen = MEGA_MOD_COL_IDS.every(id => state.mega.openModCols[id]);
+    for (const id of MEGA_MOD_COL_IDS) state.mega.openModCols[id] = !allOpen;
+  } else if (grp in state.mega.expanded) {
+    state.mega.expanded[grp] = !state.mega.expanded[grp];
+  }
+  renderMegaChart();
+}
+
+function renderMegaColBar() {
+  const bar = el('mega-col-bar');
+  if (!bar) return;
+  const exp = state.mega.expanded;
+  const openMods = state.mega.openModCols;
+  const allOpen = exp.analysis && exp.drag_detail && exp.forces_noise && MEGA_MOD_COL_IDS.every(id => openMods[id]);
+  const allCompact = !exp.analysis && !exp.drag_detail && !exp.forces_noise && MEGA_MOD_COL_IDS.every(id => !openMods[id]);
+
+  bar.innerHTML = `
+    <span class="mega-col-bar-label">Columns:</span>
+    <button type="button" class="mega-col-chip${exp.analysis ? ' open' : ''}" data-mgrp="analysis">${exp.analysis ? '−' : '+'} Mesh &amp; Analysis (4)</button>
+    <button type="button" class="mega-col-chip${exp.drag_detail ? ' open' : ''}" data-mgrp="drag_detail">${exp.drag_detail ? '−' : '+'} Cd / CdA / HP (5)</button>
+    <button type="button" class="mega-col-chip${exp.forces_noise ? ' open' : ''}" data-mgrp="forces_noise">${exp.forces_noise ? '−' : '+'} Lift / Side / Noise (5)</button>
+    <span class="mega-col-sep"></span>
+    ${MEGA_MOD_COL_IDS.map(id => `
+      <button type="button" class="mega-col-chip${openMods[id] ? ' open' : ''}" data-mmod="${id}">${openMods[id] ? '✓ ' : '+ '}${MEGA_MOD_SHORT[id]}</button>
+    `).join('')}
+    <span style="margin-left:auto;display:inline-flex;gap:6px;">
+      <button type="button" class="btn-xs" id="btn-mega-compact" ${allCompact ? 'disabled style="opacity:0.45;"' : ''}>Compact View</button>
+      <button type="button" class="btn-xs" id="btn-mega-expand-all" ${allOpen ? 'disabled style="opacity:0.45;"' : ''}>Expand All</button>
+    </span>
+  `;
+
+  bar.querySelectorAll('[data-mgrp]').forEach(btn => {
+    btn.addEventListener('click', () => toggleMegaGroup(btn.dataset.mgrp));
+  });
+  bar.querySelectorAll('[data-mmod]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const id = btn.dataset.mmod;
+      state.mega.openModCols[id] = !state.mega.openModCols[id];
+      renderMegaChart();
+    });
+  });
+  el('btn-mega-compact')?.addEventListener('click', () => {
+    state.mega.expanded.analysis = false;
+    state.mega.expanded.drag_detail = false;
+    state.mega.expanded.forces_noise = false;
+    for (const id of MEGA_MOD_COL_IDS) state.mega.openModCols[id] = false;
+    renderMegaChart();
+  });
+  el('btn-mega-expand-all')?.addEventListener('click', () => {
+    state.mega.expanded.analysis = true;
+    state.mega.expanded.drag_detail = true;
+    state.mega.expanded.forces_noise = true;
+    for (const id of MEGA_MOD_COL_IDS) state.mega.openModCols[id] = true;
+    renderMegaChart();
+  });
+}
+
 function getFilteredSortedMegaRows() {
   let rows = buildMegaRows();
   if (state.mega.vehicle !== 'all') {
@@ -2000,7 +2189,8 @@ function getFilteredSortedMegaRows() {
     rows = rows.filter(r => terms.every(t => r._searchBlob.includes(t)));
   }
 
-  const colDef = MEGA_COLUMNS.find(c => c.id === state.mega.sortCol) || MEGA_COLUMNS[12];
+  const colDef = MEGA_COLUMNS.find(c => c.id === state.mega.sortCol)
+    || (state.mega.sortCol === 'title' ? { id: 'title', label: 'Build / Mods', type: 'text', defaultDir: 'asc' } : MEGA_COLUMNS.find(c => c.id === 'drag_n'));
   const dir = state.mega.sortDir === 'desc' ? -1 : 1;
 
   rows.sort((a, b) => {
@@ -2060,6 +2250,9 @@ function renderMegaChart() {
     });
   }
 
+  renderMegaColBar();
+
+  const visibleCols = getVisibleMegaColumns();
   const { rows, colDef } = getFilteredSortedMegaRows();
   const totalCount = (state.allRuns || []).length;
   if (el('mega-count-badge')) {
@@ -2083,68 +2276,85 @@ function renderMegaChart() {
     ? `<td class="mod-cell" title="${txt.replace(/"/g, '&quot;')}">${txt}</td>`
     : `<td class="is-absent">—</td>`;
 
+  const renderCell = (r, c) => {
+    const yawTxt = Math.abs(r.yaw_deg) < 0.05 ? '0°' : `${r.yaw_deg > 0 ? '+' : ''}${r.yaw_deg}°`;
+    const dDragCls = r.delta_drag_n == null ? '' : (r.delta_drag_n < -1 ? 'kpi-good' : (r.delta_drag_n > 5 ? 'kpi-bad' : ''));
+    const dMpgCls = r.delta_mpg == null ? '' : (r.delta_mpg > 0.02 ? 'kpi-good' : (r.delta_mpg < -0.05 ? 'kpi-bad' : ''));
+    switch (c.id) {
+      case 'vehicle': return `<td class="sticky-col-2" style="font-weight:700;color:#f1f5f9;">${r.vehicle}</td>`;
+      case 'tier': return `<td><span class="tier-badge ${r.tierCls}">${r.tier}</span></td>`;
+      case 'analysis_method': return `<td style="color:#cbd5e1;">${r.analysis_method}</td>`;
+      case 'cells_m': return `<td class="num">${fmtNum(r.cells_m, 2)}</td>`;
+      case 'road_wheels': return `<td style="color:#cbd5e1;">${r.road_wheels}</td>`;
+      case 'acoustics_mode': return `<td style="color:#cbd5e1;">${r.acoustics_mode}</td>`;
+      case 'speed_mph': return `<td class="num">${r.speed_mph} mph</td>`;
+      case 'yaw_deg': return `<td class="num" style="${Math.abs(r.yaw_deg) >= 0.5 ? 'color:#fbbf24;font-weight:700;' : ''}">${yawTxt}</td>`;
+      case 'title': return `<td class="mod-cell" style="max-width:260px;" title="${r.title.replace(/"/g, '&quot;')}">${r.title}</td>`;
+      case 'stance':
+      case 'covers':
+      case 'bed_racks':
+      case 'roof_racks':
+      case 'cargo_tents':
+      case 'exterior_hitch': return fmtMod(r[c.id]);
+      case 'est_mpg': return `<td class="num ${dMpgCls}" style="font-weight:700;">${fmtNum(r.est_mpg, 2)}</td>`;
+      case 'delta_mpg': return `<td class="num ${dMpgCls}">${fmtNum(r.delta_mpg, 2, true)}</td>`;
+      case 'drag_n': return `<td class="num" style="font-weight:700;">${fmtNum(r.drag_n, 1)}</td>`;
+      case 'delta_drag_n': return `<td class="num ${dDragCls}">${fmtNum(r.delta_drag_n, 1, true)}</td>`;
+      case 'drag_lbf': return `<td class="num">${fmtNum(r.drag_lbf, 1)}</td>`;
+      case 'cd': return `<td class="num">${fmtNum(r.cd, 4)}</td>`;
+      case 'cda_m2': return `<td class="num">${fmtNum(r.cda_m2, 3)}</td>`;
+      case 'ref_area_m2': return `<td class="num">${fmtNum(r.ref_area_m2, 3)}</td>`;
+      case 'aero_power_hp': return `<td class="num">${fmtNum(r.aero_power_hp, 1)}</td>`;
+      case 'lift_n': return `<td class="num">${fmtNum(r.lift_n, 1)}</td>`;
+      case 'cl': return `<td class="num">${fmtNum(r.cl, 4)}</td>`;
+      case 'side_force_n': return `<td class="num">${fmtNum(r.side_force_n, 1)}</td>`;
+      case 'cs': return `<td class="num">${fmtNum(r.cs, 4)}</td>`;
+      case 'noise_db': return `<td class="num">${fmtNum(r.noise_db, 1)}</td>`;
+      case '__stub_forces_noise': {
+        const nTxt = r.noise_db != null ? `${r.noise_db.toFixed(0)} dB` : '—';
+        return `<td class="mega-collapsed-stub-cell" data-mexp="forces_noise" title="Click to expand Lift, Side Force &amp; Noise">${nTxt}</td>`;
+      }
+      default: return `<td>—</td>`;
+    }
+  };
+
   const thHtml = [
     `<th class="sticky-col-1" style="width:92px;">View</th>`,
-    ...MEGA_COLUMNS.map(c => {
+    ...visibleCols.map(c => {
+      if (c.type === 'stub') {
+        return `<th class="mega-collapsed-stub" data-mexp="${c.expandGroup}" title="${c.expandTitle}">${c.label}<span class="mega-th-expand">+${c.expandCount}</span></th>`;
+      }
       const isAct = state.mega.sortCol === c.id;
       const arrow = isAct ? `<span class="mega-sort-arrow">${state.mega.sortDir === 'asc' ? '▲' : '▼'}</span>` : '';
       const cls = [
         'sortable',
         c.type === 'num' ? 'num' : '',
         c.sticky === 2 ? 'sticky-col-2' : '',
+        c.isDetailCol ? 'mega-detail-col' : '',
         isAct ? 'sort-active' : '',
       ].filter(Boolean).join(' ');
       const title = c.type === 'mod'
         ? `Sort by ${c.label}: present items first, then A→Z / Z→A`
         : `Sort by ${c.label}`;
-      return `<th class="${cls}" data-msort="${c.id}" title="${title}">${c.label}${arrow}</th>`;
+      const expBtn = c.expandGroup
+        ? `<button type="button" class="mega-th-expand${c.isExpanded ? ' is-open' : ''}" data-mexp="${c.expandGroup}" title="${c.expandTitle}">${c.isExpanded ? '−' : `+${c.expandCount}`}</button>`
+        : '';
+      return `<th class="${cls}" data-msort="${c.id}" title="${title}">${c.label}${arrow}${expBtn}</th>`;
     }),
   ].join('');
 
   const bodyHtml = rows.length
-    ? rows.map(r => {
-      const yawTxt = Math.abs(r.yaw_deg) < 0.05 ? '0°' : `${r.yaw_deg > 0 ? '+' : ''}${r.yaw_deg}°`;
-      const dDragCls = r.delta_drag_n == null ? '' : (r.delta_drag_n < -1 ? 'kpi-good' : (r.delta_drag_n > 5 ? 'kpi-bad' : ''));
-      const dMpgCls = r.delta_mpg == null ? '' : (r.delta_mpg > 0.02 ? 'kpi-good' : (r.delta_mpg < -0.05 ? 'kpi-bad' : ''));
-      return `
-        <tr data-mrun="${r.id}" data-mvid="${r.vehicle_id}">
-          <td class="sticky-col-1">
-            <div class="mega-act-btns">
-              <button type="button" class="mega-act-btn" data-mopen="${r.id}" title="Open slices, 3D streamers &amp; W&amp;B">Select →</button>
-            </div>
-          </td>
-          <td class="sticky-col-2" style="font-weight:700;color:#f1f5f9;">${r.vehicle}</td>
-          <td><span class="tier-badge ${r.tierCls}">${r.tier}</span></td>
-          <td style="color:#cbd5e1;">${r.analysis_method}</td>
-          <td class="num">${fmtNum(r.cells_m, 2)}</td>
-          <td style="color:#cbd5e1;">${r.road_wheels}</td>
-          <td style="color:#cbd5e1;">${r.acoustics_mode}</td>
-          <td class="num">${r.speed_mph} mph</td>
-          <td class="num" style="${Math.abs(r.yaw_deg) >= 0.5 ? 'color:#fbbf24;font-weight:700;' : ''}">${yawTxt}</td>
-          ${fmtMod(r.stance)}
-          ${fmtMod(r.covers)}
-          ${fmtMod(r.bed_racks)}
-          ${fmtMod(r.roof_racks)}
-          ${fmtMod(r.cargo_tents)}
-          ${fmtMod(r.exterior_hitch)}
-          <td class="num ${dMpgCls}" style="font-weight:700;">${fmtNum(r.est_mpg, 2)}</td>
-          <td class="num ${dMpgCls}">${fmtNum(r.delta_mpg, 2, true)}</td>
-          <td class="num" style="font-weight:700;">${fmtNum(r.drag_n, 1)}</td>
-          <td class="num ${dDragCls}">${fmtNum(r.delta_drag_n, 1, true)}</td>
-          <td class="num">${fmtNum(r.drag_lbf, 1)}</td>
-          <td class="num">${fmtNum(r.cd, 4)}</td>
-          <td class="num">${fmtNum(r.cda_m2, 3)}</td>
-          <td class="num">${fmtNum(r.ref_area_m2, 3)}</td>
-          <td class="num">${fmtNum(r.aero_power_hp, 1)}</td>
-          <td class="num">${fmtNum(r.lift_n, 1)}</td>
-          <td class="num">${fmtNum(r.cl, 4)}</td>
-          <td class="num">${fmtNum(r.side_force_n, 1)}</td>
-          <td class="num">${fmtNum(r.cs, 4)}</td>
-          <td class="num">${fmtNum(r.noise_db, 1)}</td>
-        </tr>
-      `;
-    }).join('')
-    : `<tr><td colspan="${MEGA_COLUMNS.length + 1}" style="text-align:center;padding:24px;color:var(--muted);">No runs match this filter.</td></tr>`;
+    ? rows.map(r => `
+      <tr data-mrun="${r.id}" data-mvid="${r.vehicle_id}">
+        <td class="sticky-col-1">
+          <div class="mega-act-btns">
+            <button type="button" class="mega-act-btn" data-mopen="${r.id}" title="Open slices, 3D streamers &amp; W&amp;B">Select →</button>
+          </div>
+        </td>
+        ${visibleCols.map(c => renderCell(r, c)).join('')}
+      </tr>
+    `).join('')
+    : `<tr><td colspan="${visibleCols.length + 1}" style="text-align:center;padding:24px;color:var(--muted);">No runs match this filter.</td></tr>`;
 
   wrap.innerHTML = `
     <table class="mega-table">
@@ -2153,15 +2363,22 @@ function renderMegaChart() {
     </table>
   `;
 
+  wrap.querySelectorAll('[data-mexp]').forEach(elBtn => {
+    elBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      toggleMegaGroup(elBtn.dataset.mexp);
+    });
+  });
+
   wrap.querySelectorAll('th[data-msort]').forEach(th => {
     th.addEventListener('click', () => {
       const colId = th.dataset.msort;
       if (state.mega.sortCol === colId) {
         state.mega.sortDir = state.mega.sortDir === 'asc' ? 'desc' : 'asc';
       } else {
-        const def = MEGA_COLUMNS.find(c => c.id === colId);
+        const def = MEGA_COLUMNS.find(c => c.id === colId) || { defaultDir: 'asc' };
         state.mega.sortCol = colId;
-        state.mega.sortDir = def?.defaultDir || 'asc';
+        state.mega.sortDir = def.defaultDir || 'asc';
       }
       renderMegaChart();
     });

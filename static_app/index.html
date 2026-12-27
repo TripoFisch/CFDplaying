@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Boxfish — 3D Truck Wind Tunnel Explorer · TripoFisch</title>
   <link rel="icon" type="image/png" href="./assets/boxfish-icon.png" />
-  <link rel="stylesheet" href="./styles.css?v=15" />
+  <link rel="stylesheet" href="./styles.css?v=16" />
   <script src="./vendor/plotly-2.35.2.min.js"></script>
 </head>
 <body>
@@ -337,7 +337,7 @@
           </div>
           <div class="mega-toolbar-actions">
             <input type="text" id="mega-search" placeholder="Filter by vehicle, mod, yaw, speed..." style="width:240px;" />
-            <button type="button" class="btn-secondary" id="btn-mega-csv">Export CSV ↓</button>
+            <button type="button" class="btn-secondary" id="btn-mega-csv" title="Download all rows with every analysis, mod, and metric column as CSV">Export Full CSV ↓</button>
           </div>
         </div>
 
@@ -351,6 +351,8 @@
           </div>
           <span class="hint" id="mega-sort-readout" style="margin-left:auto;"></span>
         </div>
+
+        <div class="mega-col-bar" id="mega-col-bar"></div>
 
         <div class="mega-table-wrap" id="mega-table-wrap"></div>
       </div>
@@ -486,6 +488,6 @@
     </div>
   </div>
 
-  <script type="module" src="./app.js?v=19"></script>
+  <script type="module" src="./app.js?v=20"></script>
 </body>
 </html>
