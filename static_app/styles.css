@@ -366,6 +366,61 @@ code {
 .mega-table tbody td.mega-collapsed-stub-cell:hover {
   color: #38bdf8;
 }
+.mega-ai-footer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(38, 49, 72, 0.7);
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.mega-ai-footer a {
+  color: #7dd3fc;
+  text-decoration: none;
+  font-weight: 600;
+}
+.mega-ai-footer a:hover {
+  color: #ffffff;
+  text-decoration: underline;
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+.app-footer {
+  border-top: 1px solid var(--border);
+  background: #0d121d;
+  padding: 12px 20px;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.app-footer-inner {
+  max-width: 1720px;
+  margin: 0 auto;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.app-footer a {
+  color: #94a3b8;
+  text-decoration: none;
+}
+.app-footer a:hover {
+  color: #38bdf8;
+  text-decoration: underline;
+}
 .veh-pill {
   display: inline-flex;
   align-items: center;

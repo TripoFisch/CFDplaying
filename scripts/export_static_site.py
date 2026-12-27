@@ -536,11 +536,472 @@ def main() -> None:
     index_path = data_dir / "index.json"
     index_path.write_text(json.dumps(index_doc, separators=(",", ":")), encoding="utf-8")
 
+    # 4. Generate SEO & AI-crawlable static assets (CSV, zero-JS HTML table, llms.txt, Dataset JSON-LD)
+    generate_seo_and_ai_assets(out_dir, index_doc, parts_by_id)
+
     # Compute total bundle size
     total_bytes = sum(p.stat().st_size for p in out_dir.rglob("*") if p.is_file())
     print(f"\nExport complete in {time.time() - t0:.1f}s!")
     print(f"  Lightweight index.json: {index_path.stat().st_size / 1024:.1f} KB ({len(index_runs)} runs, {len(manifest_parts)} parts)")
     print(f"  Total static bundle size: {total_bytes / (1024 * 1024):.2f} MB")
+
+
+def _classify_part_facet_py(name: str) -> str:
+    n = (name or "").lower()
+    if any(k in n for k in ("tonneau", "camper", "fiberglass", "wildtop", "milesrunner", "flated", "gaia", "softopper", "toolbox", "bed extender")):
+        return "covers"
+    if any(k in n for k in ("trukd", "vantech", "slimline", "over-bed")):
+        return "bed_racks"
+    if any(k in n for k in ("cleaver", "roof rails", "crossbar", "plateau", "wingbar", "locknload", "trailhunter", "roof rack")):
+        return "roof_racks"
+    if any(k in n for k in ("rtt", "grandtour", "motion 3", "cargo box", "roof basket", "awning", "gazelle", "water tank", "tent")):
+        return "cargo_tents"
+    return "exterior_hitch"
+
+
+def _stance_label_py(cfg: dict[str, Any], vid: str) -> str:
+    st = (cfg or {}).get("stance") or {}
+    lift = round(float(st.get("lift_in") or 0.0) * 4.0) / 4.0
+    tire = str(st.get("tire_size") or st.get("tire_preset") or "stock")
+    tire_map = {
+        "stock": "Stock Tires",
+        "at_30_5": '30.5" A/T Tires',
+        "at_31_6": '31.6" A/T Tires',
+        "mt_32_5": '32.5" M/T Tires',
+        "at_33_0": '33.0" A/T Tires',
+        "mt_35_0": '35.0" M/T Tires',
+    }
+    if lift <= 0.001 and tire == "stock":
+        return ""
+    stock_od = '31.6"' if vid == "tacoma_2024" else '29.6"'
+    parts = []
+    if lift > 0.001:
+        parts.append(f'{lift:.1f}" Lift' if lift == int(lift) else f'{lift}" Lift')
+    if tire != "stock":
+        parts.append(tire_map.get(tire, tire))
+    elif lift > 0.001:
+        parts.append(f"Stock {stock_od} Tires")
+    return " + ".join(parts)
+
+
+def generate_seo_and_ai_assets(
+    out_dir: Path,
+    index_doc: dict[str, Any],
+    parts_by_id: dict[str, dict[str, Any]],
+) -> None:
+    """Generate crawlable static HTML Mega Chart, static CSV dataset, llms.txt, and Schema.org Dataset JSON-LD."""
+    import csv
+    import html as html_lib
+
+    base_url = "https://tripofisch.com/boxfish/app"
+    vehicles = {v["id"]: v for v in index_doc.get("vehicles") or []}
+    runs = index_doc.get("runs") or []
+    generated_iso = index_doc.get("generated_at") or datetime.now(timezone.utc).isoformat()
+
+    preset_short = {
+        "quick_aero": "Quick Aero",
+        "eng_aero": "Detailed 2x",
+        "fine_aero": "Ultra-Fine",
+        "ultimate": "ULTIMATE",
+    }
+
+    def _is_air_dam(p: dict[str, Any] | None) -> bool:
+        return bool(p and "front chin air dam" in (p.get("name") or "").lower())
+
+    def _mod_ids(r: dict[str, Any]) -> list[str]:
+        out = []
+        for pid in r.get("part_ids") or []:
+            p = parts_by_id.get(pid)
+            if p and p.get("role") != "base":
+                out.append(pid)
+        return sorted(out)
+
+    def _find_stock_base(vid: str, preset: str, target_speed: int) -> dict[str, Any] | None:
+        cands = []
+        for r in runs:
+            if (r.get("vehicle_id") or "ridgeline_mk2") != vid:
+                continue
+            m = r.get("metrics") or {}
+            if m.get("drag_n") is None:
+                continue
+            cfg = r.get("config") or {}
+            spd = round(float(cfg.get("speed_mph") or 70))
+            yaw = abs(float(cfg.get("yaw_deg") or 0))
+            if spd != target_speed or yaw >= 0.5:
+                continue
+            if _stance_label_py(cfg, vid):
+                continue
+            mids = _mod_ids(r)
+            non_dam = [pid for pid in mids if not _is_air_dam(parts_by_id.get(pid))]
+            if non_dam:
+                continue
+            is_factory = (len(mids) == 1) if vid == "tacoma_2024" else (len(mids) == 0)
+            tier_rank = 0 if r.get("preset") == preset else (1 if r.get("preset") == "eng_aero" else (2 if r.get("preset") == "quick_aero" else 3))
+            cands.append((0 if is_factory else 1, tier_rank, r))
+        if not cands:
+            return None
+        cands.sort(key=lambda x: (x[0], x[1]))
+        return cands[0][2]
+
+    rows = []
+    for r in runs:
+        vid = r.get("vehicle_id") or "ridgeline_mk2"
+        vspec = vehicles.get(vid) or {"short_name": vid, "ref_mpg": 21.0}
+        m = r.get("metrics") or {}
+        cfg = r.get("config") or {}
+        preset = r.get("preset") or "quick_aero"
+        ac = m.get("acoustics") or {}
+        spd = round(float(cfg.get("speed_mph") or 70))
+        yaw = round(float(cfg.get("yaw_deg") or 0), 1)
+        if abs(yaw) < 0.05:
+            yaw = 0.0
+
+        buckets: dict[str, list[str]] = {
+            "covers": [], "bed_racks": [], "roof_racks": [], "cargo_tents": [], "exterior_hitch": [],
+        }
+        mids = _mod_ids(r)
+        for pid in mids:
+            p = parts_by_id.get(pid)
+            if p:
+                buckets[_classify_part_facet_py(p["name"])].append(p["name"])
+        for k in buckets:
+            buckets[k].sort()
+
+        stance_txt = _stance_label_py(cfg, vid)
+        ref_mpg = float(vspec.get("ref_mpg") or 21.0)
+        ref_gal100 = 100.0 / ref_mpg
+        same_base = _find_stock_base(vid, preset, spd)
+        base70 = same_base if spd == 70 else _find_stock_base(vid, preset, 70)
+
+        delta_drag = None
+        drag_reason = ""
+        if m.get("drag_n") is None:
+            drag_reason = "Not run"
+        elif not same_base or (same_base.get("metrics") or {}).get("drag_n") is None:
+            drag_reason = f"Base {spd}mph not run"
+        else:
+            delta_drag = 0.0 if same_base["id"] == r["id"] else (float(m["drag_n"]) - float(same_base["metrics"]["drag_n"]))
+
+        est_mpg = None
+        delta_mpg = None
+        mpg_reason = ""
+        if spd != 70:
+            mpg_reason = f"N/A ({spd} mph)"
+        elif abs(yaw) > 45.5:
+            mpg_reason = f"N/A ({yaw:+.0f} deg yaw)"
+        elif not base70 or (base70.get("metrics") or {}).get("aero_gal_per_100mi") is None:
+            mpg_reason = "Base not run"
+        elif m.get("aero_gal_per_100mi") is None:
+            mpg_reason = "Not run"
+        elif base70["id"] == r["id"]:
+            est_mpg = ref_mpg
+            delta_mpg = 0.0
+        else:
+            tot_gal = ref_gal100 + (float(m["aero_gal_per_100mi"]) - float(base70["metrics"]["aero_gal_per_100mi"]))
+            if tot_gal > 1.5:
+                est_mpg = 100.0 / tot_gal
+                delta_mpg = est_mpg - ref_mpg
+            else:
+                mpg_reason = "Out of range"
+
+        if preset == "ultimate" or ac.get("available"):
+            method = "RANS + Transient IDDES (L4 + 3 Prism)"
+        elif preset == "fine_aero":
+            method = "Steady k-w SST RANS (Ultra-Fine + Prism)"
+        elif preset == "eng_aero":
+            method = "Steady k-w SST RANS (2x + 3 Prism)"
+        else:
+            method = "Steady k-w SST RANS (Quick Screen)"
+
+        noise_db = ac.get("max_oaspl_dba") if ac.get("max_oaspl_dba") is not None else ac.get("broadband_roof_peak_db")
+        rows.append({
+            "run_id": r["id"],
+            "vehicle": vspec.get("short_name") or vspec.get("name") or vid,
+            "mesh_tier": preset_short.get(preset, preset),
+            "analysis_solver": method,
+            "cells_m": round(float(m["cell_count"]) / 1e6, 2) if m.get("cell_count") is not None else None,
+            "road_wheels": "Moving Road + Spinning Wheels" if m.get("rotating_wheels") else "Static Road / Wheels",
+            "acoustics": "IDDES Virtual Mics (WAV)" if ac.get("available") else ("Proudman Broadband Est." if ac.get("broadband_roof_peak_db") is not None else "Not run"),
+            "speed_mph": spd,
+            "yaw_deg": yaw,
+            "stance": stance_txt,
+            "covers": ", ".join(buckets["covers"]),
+            "bed_racks": ", ".join(buckets["bed_racks"]),
+            "roof_racks": ", ".join(buckets["roof_racks"]),
+            "cargo_tents": ", ".join(buckets["cargo_tents"]),
+            "exterior_hitch": ", ".join(buckets["exterior_hitch"]),
+            "est_mpg": round(est_mpg, 2) if est_mpg is not None else None,
+            "delta_mpg": round(delta_mpg, 2) if delta_mpg is not None else None,
+            "mpg_reason": mpg_reason,
+            "drag_n": round(float(m["drag_n"]), 1) if m.get("drag_n") is not None else None,
+            "delta_drag_n": round(delta_drag, 1) if delta_drag is not None else None,
+            "drag_reason": drag_reason,
+            "drag_lbf": round(float(m["drag_lbf"]), 1) if m.get("drag_lbf") is not None else (round(float(m["drag_n"]) * 0.224809, 1) if m.get("drag_n") is not None else None),
+            "cd": round(float(m["cd"]), 4) if m.get("cd") is not None else None,
+            "cda_m2": round(float(m["cda_m2"]), 3) if m.get("cda_m2") is not None else None,
+            "ref_area_m2": round(float(m["ref_area_m2"]), 3) if m.get("ref_area_m2") is not None else None,
+            "aero_power_hp": round(float(m["aero_power_hp"]), 1) if m.get("aero_power_hp") is not None else None,
+            "lift_n": round(float(m["lift_n"]), 1) if m.get("lift_n") is not None else None,
+            "cl": round(float(m["cl"]), 4) if m.get("cl") is not None else None,
+            "side_force_n": round(float(m["side_force_n"]), 1) if m.get("side_force_n") is not None else None,
+            "cs": round(float(m["cs"]), 4) if m.get("cs") is not None else None,
+            "noise_db": round(float(noise_db), 1) if noise_db is not None else None,
+            "url": f"{base_url}/#run={r['id']}",
+        })
+
+    rows.sort(key=lambda x: (x["vehicle"], x["drag_n"] if x["drag_n"] is not None else 1e9))
+
+    data_dir = out_dir / "data"
+    data_dir.mkdir(parents=True, exist_ok=True)
+
+    # 1. Static CSV Dataset (data/boxfish_cfd_results.csv)
+    csv_cols = [
+        ("run_id", "Run ID"),
+        ("vehicle", "Vehicle"),
+        ("mesh_tier", "Mesh Tier"),
+        ("analysis_solver", "Analysis / Solver"),
+        ("cells_m", "Cells (M)"),
+        ("road_wheels", "Road & Wheels"),
+        ("acoustics", "Acoustics"),
+        ("speed_mph", "Speed (mph)"),
+        ("yaw_deg", "Yaw (deg)"),
+        ("stance", "Stance (Lift & Tires)"),
+        ("covers", "Bed Cover / Camper"),
+        ("bed_racks", "Bed Rack"),
+        ("roof_racks", "Roof Rack"),
+        ("cargo_tents", "Tent / Cargo"),
+        ("exterior_hitch", "Exterior / Armor / Hitch"),
+        ("est_mpg", "Est. Hwy MPG"),
+        ("delta_mpg", "MPG Delta"),
+        ("drag_n", "Drag (N)"),
+        ("delta_drag_n", "Drag Delta (N)"),
+        ("drag_lbf", "Drag (lbf)"),
+        ("cd", "Cd"),
+        ("cda_m2", "CdA (m^2)"),
+        ("ref_area_m2", "Frontal Area (m^2)"),
+        ("aero_power_hp", "Aero Power (HP)"),
+        ("lift_n", "Lift (N)"),
+        ("cl", "Cl"),
+        ("side_force_n", "Side Force (N)"),
+        ("cs", "Cs"),
+        ("noise_db", "Wind Noise (dB)"),
+        ("url", "Interactive 3D & Slices URL"),
+    ]
+    csv_path = data_dir / "boxfish_cfd_results.csv"
+    with csv_path.open("w", newline="", encoding="utf-8") as fh:
+        w = csv.writer(fh)
+        w.writerow([lbl for _, lbl in csv_cols])
+        for row in rows:
+            out_row = []
+            for key, _ in csv_cols:
+                v = row.get(key)
+                if v is None or v == "":
+                    if key in ("est_mpg", "delta_mpg") and row["mpg_reason"]:
+                        out_row.append(row["mpg_reason"])
+                    elif key == "delta_drag_n" and row["drag_reason"]:
+                        out_row.append(row["drag_reason"])
+                    elif key in ("stance", "covers", "bed_racks", "roof_racks", "cargo_tents", "exterior_hitch"):
+                        out_row.append("-")
+                    else:
+                        out_row.append("Not run")
+                else:
+                    out_row.append(v)
+            w.writerow(out_row)
+
+    # 2. Schema.org Dataset + WebApplication JSON-LD
+    veh_names = [v.get("short_name") or v.get("name") for v in index_doc.get("vehicles") or []]
+    jsonld_obj = {
+        "@context": "https://schema.org",
+        "@graph": [
+            {
+                "@type": "Dataset",
+                "name": "Boxfish — OpenFOAM 3D Truck Wind Tunnel CFD Aerodynamics Dataset",
+                "description": (
+                    f"Full-scale OpenFOAM ESI v2606 3D computational fluid dynamics (CFD) wind tunnel measurements "
+                    f"covering {len(rows)} completed runs across {', '.join(veh_names)} with aftermarket bed covers, "
+                    f"campers, bed racks, roof racks, rooftop tents, lift kits, oversized tires, running boards, and crosswind yaw sweeps."
+                ),
+                "url": f"{base_url}/#megachart",
+                "sameAs": f"{base_url}/data/mega-chart.html",
+                "isAccessibleForFree": True,
+                "creator": {"@type": "Organization", "@id": "https://tripofisch.com/#organization", "name": "TripoFisch", "url": "https://tripofisch.com/"},
+                "publisher": {"@id": "https://tripofisch.com/#organization"},
+                "dateModified": generated_iso,
+                "keywords": [
+                    "OpenFOAM CFD", "pickup truck aerodynamics", "Honda Ridgeline drag coefficient",
+                    "2024 Toyota Tacoma aerodynamics", "tonneau cover MPG", "roof rack drag",
+                    "rooftop tent aerodynamics", "crosswind yaw CFD", "CdA", "Boxfish",
+                ],
+                "variableMeasured": [
+                    "Drag Coefficient (Cd)", "Drag Area (CdA m^2)", "Aerodynamic Drag Force (N)",
+                    "Estimated Highway Fuel Economy (MPG)", "Aerodynamic Power (HP)",
+                    "Lift Coefficient (Cl)", "Crosswind Side Force Coefficient (Cs)",
+                    "Aeroacoustic Wind Noise (dBA / dB)", "Finite-Volume Mesh Cell Count",
+                ],
+                "distribution": [
+                    {
+                        "@type": "DataDownload",
+                        "encodingFormat": "text/csv",
+                        "contentUrl": f"{base_url}/data/boxfish_cfd_results.csv",
+                        "name": "Boxfish Mega Chart of Doom (Full CSV)",
+                    },
+                    {
+                        "@type": "DataDownload",
+                        "encodingFormat": "application/json",
+                        "contentUrl": f"{base_url}/data/index.json",
+                        "name": "Boxfish Structured CFD Index (JSON)",
+                    },
+                    {
+                        "@type": "DataDownload",
+                        "encodingFormat": "text/html",
+                        "contentUrl": f"{base_url}/data/mega-chart.html",
+                        "name": "Boxfish Full CFD Results Table (Static HTML)",
+                    },
+                ],
+            },
+            {
+                "@type": "WebApplication",
+                "name": "Boxfish 3D Truck Wind Tunnel Explorer",
+                "url": f"{base_url}/",
+                "applicationCategory": "EngineeringApplication",
+                "operatingSystem": "Web Browser (WebGL)",
+                "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"},
+            },
+        ],
+    }
+    jsonld_tag = f'<script type="application/ld+json">\n{json.dumps(jsonld_obj, indent=2)}\n</script>'
+
+    # Inject live JSON-LD into exported index.html
+    idx_html_path = out_dir / "index.html"
+    if idx_html_path.exists():
+        raw_html = idx_html_path.read_text(encoding="utf-8")
+        if "<!-- BOXFISH_JSONLD -->" in raw_html:
+            idx_html_path.write_text(raw_html.replace("<!-- BOXFISH_JSONLD -->", jsonld_tag), encoding="utf-8")
+
+    # 3. Pure Semantic Zero-JS HTML5 Table (data/mega-chart.html)
+    esc = html_lib.escape
+    th_cells = "".join(f'<th scope="col">{esc(lbl)}</th>' for _, lbl in csv_cols[:-1]) + '<th scope="col">Interactive 3D &amp; Slices</th>'
+    tr_lines = []
+    for row in rows:
+        tds = []
+        for key, _ in csv_cols[:-1]:
+            v = row.get(key)
+            if v is None or v == "":
+                if key in ("est_mpg", "delta_mpg") and row["mpg_reason"]:
+                    tds.append(f'<td class="na">{esc(row["mpg_reason"])}</td>')
+                elif key == "delta_drag_n" and row["drag_reason"]:
+                    tds.append(f'<td class="na">{esc(row["drag_reason"])}</td>')
+                elif key in ("stance", "covers", "bed_racks", "roof_racks", "cargo_tents", "exterior_hitch"):
+                    tds.append('<td class="abs">—</td>')
+                else:
+                    tds.append('<td class="na">Not run</td>')
+            else:
+                tds.append(f"<td>{esc(str(v))}</td>")
+        tds.append(f'<td><a href="../#run={esc(row["run_id"])}">Open 3D &amp; Slices →</a></td>')
+        tr_lines.append("<tr>" + "".join(tds) + "</tr>")
+
+    mega_html = f"""<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Boxfish Mega Chart of Doom — Complete OpenFOAM Truck CFD Results Table ({len(rows)} Runs) · TripoFisch</title>
+  <meta name="description" content="Complete crawlable OpenFOAM 3D CFD wind tunnel aerodynamics table ({len(rows)} runs) for {', '.join(veh_names)} covering drag force, Cd, CdA, estimated highway MPG, crosswind yaw, lift, side force, mesh cell count, and wind noise." />
+  <meta name="theme-color" content="#0b0f17" />
+  <meta name="robots" content="index,follow,max-image-preview:large,max-snippet:-1,max-video-preview:-1" />
+  <link rel="canonical" href="{base_url}/data/mega-chart.html" />
+  <link rel="alternate" type="text/csv" title="Boxfish Full CFD Dataset (CSV)" href="./boxfish_cfd_results.csv" />
+  <link rel="alternate" type="application/json" title="Boxfish CFD Index (JSON)" href="./index.json" />
+  <link rel="alternate" type="text/markdown" title="Boxfish AI &amp; LLM Dataset Index" href="../llms.txt" />
+  <meta property="og:site_name" content="TripoFisch" />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="Boxfish Mega Chart of Doom — Complete OpenFOAM Truck CFD Results ({len(rows)} Runs)" />
+  <meta property="og:description" content="Full-scale OpenFOAM CFD wind tunnel table ({len(rows)} runs) covering drag, highway MPG, Cd, CdA, crosswind yaw, and wind noise for {', '.join(veh_names)}." />
+  <meta property="og:url" content="{base_url}/data/mega-chart.html" />
+  <meta property="og:image" content="https://tripofisch.com/boxfish/app/assets/boxfish-icon.png" />
+  {jsonld_tag}
+  <script defer src="/u/script.js" data-website-id="e683271e-79c6-4a90-a35f-d687b6d03cec" data-host-url="/u" data-do-not-track="true"></script>
+  <style>
+    body{{margin:0;padding:20px;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:#0b0f17;color:#e6edf7;font-size:13px;line-height:1.45;}}
+    a{{color:#38bdf8;}}
+    header{{max-width:1400px;margin:0 auto 16px;}}
+    h1{{margin:0 0 6px;font-size:22px;color:#f8fafc;}}
+    .meta{{color:#94a3b8;margin:0 0 12px;}}
+    .links{{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:14px;}}
+    .links a{{background:#131926;border:1px solid #263148;padding:6px 11px;border-radius:7px;text-decoration:none;font-weight:600;}}
+    .wrap{{overflow:auto;border:1px solid #263148;border-radius:8px;background:#0f1522;}}
+    table{{border-collapse:collapse;width:max-content;min-width:100%;font-size:12px;}}
+    th,td{{padding:6px 9px;border-bottom:1px solid #1e293b;border-right:1px solid #1a2233;text-align:left;white-space:nowrap;}}
+    thead th{{position:sticky;top:0;background:#141c2d;color:#cbd5e1;font-weight:700;}}
+    tbody tr:nth-child(even){{background:rgba(19,25,38,0.55);}}
+    td.abs{{color:#475569;text-align:center;}}
+    td.na{{color:#64748b;font-style:italic;}}
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Boxfish Mega Chart of Doom — Complete OpenFOAM CFD Results ({len(rows)} Runs)</h1>
+    <p class="meta">Updated {esc(generated_iso)} · Full-scale OpenFOAM ESI v2606 wind tunnel simulations for {esc(', '.join(veh_names))}. This static semantic HTML table requires zero JavaScript for fast indexing, research, and AI analysis.</p>
+    <nav class="links" aria-label="Dataset links">
+      <a href="../#megachart">← Open Interactive Sortable Mega Chart</a>
+      <a href="../">Interactive 3D Wind Tunnel &amp; Configurator</a>
+      <a href="./boxfish_cfd_results.csv" download>Download Full CSV ↓</a>
+      <a href="./index.json">Structured JSON Index</a>
+      <a href="../llms.txt">llms.txt Guide</a>
+    </nav>
+  </header>
+  <main class="wrap">
+    <table aria-label="Boxfish Complete OpenFOAM CFD Results Table">
+      <caption>Complete Boxfish OpenFOAM 3D CFD aerodynamics results ({len(rows)} completed runs) with mesh tier, solver details, cell counts, speed, yaw angle, mounted accessories, estimated highway MPG, drag, Cd, CdA, lift, side force, and aeroacoustic wind noise.</caption>
+      <thead><tr>{th_cells}</tr></thead>
+      <tbody>
+        {"".join(tr_lines)}
+      </tbody>
+    </table>
+  </main>
+  <footer style="max-width:1400px;margin:16px auto 0;color:#8b9bb4;font-size:11.5px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px;">
+    <span><a href="https://tripofisch.com/">TripoFisch</a> · <a href="https://tripofisch.com/boxfish/">Boxfish Overview</a> · <a href="https://tripofisch.com/fish/boxfish/">About the Boxfish</a></span>
+    <span>Cookie-free usage analytics · <a href="https://tripofisch.com/privacy/">Privacy</a></span>
+  </footer>
+</body>
+</html>
+"""
+    (data_dir / "mega-chart.html").write_text(mega_html, encoding="utf-8")
+
+    # 4. llms.txt (AI / LLM discovery guide at /boxfish/app/llms.txt)
+    by_veh: dict[str, int] = {}
+    for row in rows:
+        by_veh[row["vehicle"]] = by_veh.get(row["vehicle"], 0) + 1
+    veh_summary = "\n".join(f"- **{v}**: {cnt} completed OpenFOAM CFD runs" for v, cnt in sorted(by_veh.items()))
+    llms_txt = f"""# Boxfish — OpenFOAM 3D Truck Wind Tunnel & CFD Aerodynamics Database
+
+> Boxfish (*Ostracion cubicus*) by TripoFisch is an open, full-scale 3D OpenFOAM ESI v2606 computational fluid dynamics (CFD) aerodynamics, crosswind stability, and aeroacoustics database for pickup trucks and aftermarket overland accessories.
+
+- **Interactive Explorer:** {base_url}/
+- **Interactive Mega Chart of Doom:** {base_url}/#megachart
+- **Complete Static HTML Table (Zero-JS, Full Data):** {base_url}/data/mega-chart.html
+- **Full Machine-Readable CSV Dataset:** {base_url}/data/boxfish_cfd_results.csv
+- **Structured JSON Index:** {base_url}/data/index.json
+- **Per-Run Detailed JSON (part breakdown, slices, acoustics):** `{base_url}/data/runs/<run_id>/detail.json`
+- **Last Updated:** {generated_iso}
+- **Total Completed Runs:** {len(rows)}
+
+## Vehicles Covered
+{veh_summary}
+
+## Simulation Fidelity Tiers
+- **Quick Aero (~2.0–3.2M cells):** Steady k-ω SST RANS (450 iterations) for rapid single-mod screening.
+- **Detailed 2x (~4.5–6.5M cells):** 2× finer mesh with 3 prism boundary layers (650 iterations) for crosswind yaw sweeps, lifts, tires, and fairing validation.
+- **ULTIMATE (~13–17M cells):** Level-4 roof/rack refinement, 3 prism layers, moving road & spinning wheels (`rotatingWallVelocity`), 600-iter RANS + transient IDDES aeroacoustics up to 3.3 kHz with playable virtual microphone WAV recordings.
+
+## Column & Physics Conventions
+- **Est. Hwy MPG** is computed strictly at 70 mph and ≤45° crosswind yaw against each vehicle's tier-matched 70 mph / 0° stock baseline (21.0 MPG ref for 2020 Honda Ridgeline; 20.0 MPG ref for 2024 Toyota Tacoma TRD Sport).
+- **Yaw Angle:** 0° = calm headwind; +Yaw = wind hitting passenger side; −Yaw = wind hitting driver side; ±90° = broadside; 180° = tailwind.
+- **Absent accessories** are marked `—`; uncomputed or inapplicable metrics explicitly state `Not run`, `Base not run`, or `N/A (<speed/yaw>)`.
+- **Deep links:** Any specific run can be opened directly at `{base_url}/#run=<run_id>`.
+"""
+    (out_dir / "llms.txt").write_text(llms_txt, encoding="utf-8")
+    print(f"  Generated SEO/AI assets: boxfish_cfd_results.csv, mega-chart.html ({len(rows)} rows), llms.txt, and Dataset JSON-LD")
 
 
 if __name__ == "__main__":

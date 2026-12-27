@@ -228,11 +228,25 @@ async function ensureRunDetail(runId) {
   return run;
 }
 
+function trackBoxfishEvent(eventName, payload = {}) {
+  try {
+    if (typeof window !== 'undefined' && window.umami && typeof window.umami.track === 'function') {
+      window.umami.track(eventName, payload);
+    }
+  } catch (_) {}
+}
+
 function openRunInSlices(runId) {
   if (!runId || !state.allRunsById.has(runId)) return;
+  const r = state.allRunsById.get(runId);
   state.activeRunId = runId;
   state.wbRunId = runId;
   state.wbWeightOverrides = {};
+  trackBoxfishEvent('boxfish_select_run', {
+    run_id: runId,
+    vehicle: r?.vehicle_id || 'ridgeline_mk2',
+    tier: r?.preset || 'quick_aero',
+  });
   switchTab('results');
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
@@ -257,13 +271,24 @@ const v3d = {
   streamCache: new Map(), // runId -> streamlines json
 };
 
-function switchTab(tabName) {
+function switchTab(tabName, updateHash = true) {
   document.querySelectorAll('.nav-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === tabName));
   document.querySelectorAll('.tab-panel').forEach(p => p.classList.toggle('active', p.id === `tab-${tabName}`));
   if (tabName === 'results' && state.activeRunId) selectResultRun(state.activeRunId);
   if (tabName === 'stability') refreshStabilityUI();
   if (tabName === 'winners') renderWinnersTab();
   if (tabName === 'megachart') renderMegaChart();
+  if (updateHash && window.history?.replaceState) {
+    let h = '';
+    if (tabName === 'megachart') h = '#megachart';
+    else if (tabName === 'winners') h = '#winners';
+    else if (tabName === 'about') h = '#methodology';
+    else if (tabName === 'results' && state.activeRunId) h = `#run=${encodeURIComponent(state.activeRunId)}`;
+    else if (tabName === 'stability' && state.wbRunId) h = `#wb=${encodeURIComponent(state.wbRunId)}`;
+    const nextUrl = window.location.pathname + window.location.search + h;
+    if (window.location.hash !== h) window.history.replaceState(null, '', nextUrl);
+    trackBoxfishEvent('boxfish_tab', { tab: tabName });
+  }
   setTimeout(() => window.dispatchEvent(new Event('resize')), 40);
 }
 
@@ -1594,6 +1619,7 @@ async function open3DViewer(runId, title, opts = {}) {
   v3d.runId = runId;
   v3d.runName = title;
   v3d.active = true;
+  trackBoxfishEvent('boxfish_open_3d', { run_id: runId });
   el('v3d-title').textContent = `3D Wind Tunnel — ${title}`;
   el('viewer3d-modal').classList.remove('hidden');
 
@@ -2344,13 +2370,14 @@ function renderMegaChart() {
   };
 
   const thHtml = [
-    `<th class="sticky-col-1" style="width:78px;">View</th>`,
+    `<th scope="col" class="sticky-col-1" style="width:78px;">View</th>`,
     ...visibleCols.map(c => {
       if (c.type === 'stub') {
-        return `<th class="mega-collapsed-stub" data-mexp="${c.expandGroup}" title="${c.expandTitle}">${c.label}<span class="mega-th-expand">+${c.expandCount}</span></th>`;
+        return `<th scope="col" class="mega-collapsed-stub" data-mexp="${c.expandGroup}" title="${c.expandTitle}">${c.label}<span class="mega-th-expand">+${c.expandCount}</span></th>`;
       }
       const isAct = state.mega.sortCol === c.id;
-      const arrow = isAct ? `<span class="mega-sort-arrow">${state.mega.sortDir === 'asc' ? '▲' : '▼'}</span>` : '';
+      const ariaSort = isAct ? (state.mega.sortDir === 'asc' ? 'ascending' : 'descending') : 'none';
+      const arrow = isAct ? `<span class="mega-sort-arrow" aria-hidden="true">${state.mega.sortDir === 'asc' ? '▲' : '▼'}</span>` : '';
       const cls = [
         'sortable',
         c.type === 'num' ? 'num' : '',
@@ -2362,9 +2389,9 @@ function renderMegaChart() {
         ? `Sort by ${c.label}: present items first, then A→Z / Z→A`
         : `Sort by ${c.label}`;
       const expBtn = c.expandGroup
-        ? `<button type="button" class="mega-th-expand${c.isExpanded ? ' is-open' : ''}" data-mexp="${c.expandGroup}" title="${c.expandTitle}">${c.isExpanded ? '−' : `+${c.expandCount}`}</button>`
+        ? `<button type="button" class="mega-th-expand${c.isExpanded ? ' is-open' : ''}" data-mexp="${c.expandGroup}" title="${c.expandTitle}" aria-expanded="${c.isExpanded ? 'true' : 'false'}">${c.isExpanded ? '−' : `+${c.expandCount}`}</button>`
         : '';
-      return `<th class="${cls}" data-msort="${c.id}" title="${title}">${c.label}${arrow}${expBtn}</th>`;
+      return `<th scope="col" aria-sort="${ariaSort}" class="${cls}" data-msort="${c.id}" title="${title}">${c.label}${arrow}${expBtn}</th>`;
     }),
   ].join('');
 
@@ -2382,7 +2409,8 @@ function renderMegaChart() {
     : `<tr><td colspan="${visibleCols.length + 1}" style="text-align:center;padding:24px;color:var(--muted);">No runs match this filter.</td></tr>`;
 
   wrap.innerHTML = `
-    <table class="mega-table">
+    <table class="mega-table" aria-label="Boxfish OpenFOAM CFD Wind Tunnel Results Matrix">
+      <caption class="sr-only">Complete OpenFOAM 3D CFD aerodynamics results across 2020 Honda Ridgeline and 2024 Toyota Tacoma configurations, including solver tier, mesh cell count, speed, yaw angle, mounted accessories, estimated highway MPG, drag force, Cd, CdA, lift, side force, and wind noise.</caption>
       <thead><tr>${thHtml}</tr></thead>
       <tbody>${bodyHtml}</tbody>
     </table>
@@ -2416,6 +2444,7 @@ function renderMegaChart() {
 
 function exportMegaChartCsv() {
   const { rows } = getFilteredSortedMegaRows();
+  trackBoxfishEvent('boxfish_export_csv', { rows: rows.length });
   const headers = ['Run ID', ...MEGA_COLUMNS.map(c => c.label)];
   const esc = (v) => {
     if (v == null || v === '') return '—';
@@ -2444,8 +2473,35 @@ function exportMegaChartCsv() {
   URL.revokeObjectURL(url);
 }
 
+function applyInitialHashRoute() {
+  const h = (window.location.hash || '').trim();
+  if (h === '#megachart' || h === '#mega-chart' || h === '#table') {
+    switchTab('megachart', false);
+  } else if (h === '#winners') {
+    switchTab('winners', false);
+  } else if (h === '#methodology' || h === '#about') {
+    switchTab('about', false);
+  } else if (h.startsWith('#run=')) {
+    const rid = decodeURIComponent(h.slice(5));
+    if (state.allRunsById.has(rid)) openRunInSlices(rid);
+    else switchTab('compare', false);
+  } else if (h.startsWith('#wb=')) {
+    const rid = decodeURIComponent(h.slice(4));
+    if (state.allRunsById.has(rid)) {
+      state.activeRunId = rid;
+      state.wbRunId = rid;
+      switchTab('stability', false);
+    } else {
+      switchTab('compare', false);
+    }
+  } else {
+    switchTab('compare', false);
+  }
+}
+
 async function boot() {
   bindEvents();
+  window.addEventListener('hashchange', applyInitialHashRoute);
   try {
     const res = await fetch('./data/index.json');
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -2465,7 +2521,7 @@ async function boot() {
 
     selectWinnersVehicle('ridgeline_mk2');
     renderFacetConfigurator();
-    switchTab('compare');
+    applyInitialHashRoute();
   } catch (err) {
     el('pill-dataset').textContent = 'Dataset load error';
     el('facet-match-banner').innerHTML = `<div class="selected-panel-card is-empty"><div class="selected-empty-body">Failed to load CFD dataset: ${err.message}</div></div>`;

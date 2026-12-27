@@ -183,18 +183,122 @@ print(json.dumps({{"target": str(target), "files": count}}))
     print(f"  Updated {res['files']} UI files live in {res['target']}!")
 
 
+def deploy_incremental_to_ct703() -> None:
+    """Fast incremental deploy: sync shell/UI/SEO/index files + ONLY newly completed data/runs/<id>/ folders."""
+    print(f"[3/3] Checking existing runs on CT 703 (/srv/tripofisch/current/{REMOTE_SUBDIR})...")
+    list_cmd = (
+        f"pct exec 703 -- python3 -c \"from pathlib import Path; "
+        f"d = Path('/srv/tripofisch/current/{REMOTE_SUBDIR}/data/runs'); "
+        f"print('\\n'.join(sorted(p.name for p in d.iterdir() if p.is_dir())) if d.is_dir() else '')\""
+    )
+    existing_proc = subprocess.run(
+        ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=20", "webserver", list_cmd],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    existing_runs = {ln.strip() for ln in existing_proc.stdout.splitlines() if ln.strip()}
+
+    # If CT 703 doesn't have boxfish-app yet, fall back to full atomic deploy
+    if not existing_runs:
+        print("  No existing runs on CT 703; falling back to full atomic deploy...")
+        deploy_to_ct703()
+        return
+
+    # Build a small delta tarball on cfd-compute containing:
+    # - Everything outside data/runs/ (index.html, app.js, styles.css, faceted.js, llms.txt, data/index.json, data/boxfish_cfd_results.csv, data/mega-chart.html, data/vehicles/, assets/, vendor/)
+    # - Plus ONLY data/runs/<rid>/ where rid is NOT in existing_runs (and updated detail.json for safety if small)
+    remote_pack_py = f"""
+import io, os, sys, tarfile
+from pathlib import Path
+
+root = Path({COMPUTE_EXPORT_DIR!r})
+existing = set(sys.stdin.read().splitlines())
+new_runs = []
+with tarfile.open(fileobj=sys.stdout.buffer, mode='w|gz') as tar:
+    for p in sorted(root.rglob('*')):
+        if not p.is_file():
+            continue
+        rel = p.relative_to(root)
+        parts = rel.parts
+        if len(parts) >= 3 and parts[0] == 'data' and parts[1] == 'runs':
+            rid = parts[2]
+            if rid in existing:
+                continue
+            if rid not in new_runs:
+                new_runs.append(rid)
+        tar.add(p, arcname=rel.as_posix())
+sys.stderr.write(f"PACKED_NEW_RUNS={{len(new_runs)}}\\n")
+"""
+    b64_pack = base64.b64encode(remote_pack_py.encode("utf-8")).decode("ascii")
+    pack_proc = subprocess.run(
+        ["ssh", "-o", "BatchMode=yes", "cfd-compute", f"/opt/cfd-studio/.venv/bin/python -c \"import base64; exec(base64.b64decode('{b64_pack}').decode())\""],
+        input=("\n".join(sorted(existing_runs))).encode("utf-8"),
+        capture_output=True,
+        check=True,
+    )
+    payload = pack_proc.stdout
+    pack_note = pack_proc.stderr.decode("utf-8", errors="replace").strip()
+    print(f"  Delta tarball ready: {len(payload) / (1024 * 1024):.2f} MB gzipped ({pack_note}, {len(existing_runs)} existing runs skipped)")
+
+    remote_extract_py = f"""
+import io, json, os, sys, tarfile
+from pathlib import Path
+
+target = Path('/srv/tripofisch/current').resolve() / {REMOTE_SUBDIR!r}
+assert target.is_dir(), target
+data = sys.stdin.buffer.read()
+count = 0
+total_bytes = 0
+with tarfile.open(fileobj=io.BytesIO(data), mode='r:gz') as tar:
+    for m in tar.getmembers():
+        if not m.isfile():
+            continue
+        rel = Path(m.name)
+        assert '..' not in rel.parts and not rel.is_absolute()
+        dst = target / rel
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        for parent in dst.parents:
+            if parent == target or target in parent.parents:
+                os.chmod(parent, 0o755)
+        content = tar.extractfile(m).read()
+        dst.write_bytes(content)
+        os.chmod(dst, 0o644)
+        count += 1
+        total_bytes += len(content)
+print(json.dumps({{"target": str(target), "files": count, "bytes": total_bytes}}))
+"""
+    b64_ext = base64.b64encode(remote_extract_py.encode("utf-8")).decode("ascii")
+    ext_cmd = f"pct exec 703 -- python3 -c \"import base64; exec(base64.b64decode('{b64_ext}').decode())\""
+    proc = subprocess.run(
+        ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=20", "webserver", ext_cmd],
+        input=payload,
+        capture_output=True,
+    )
+    if proc.returncode != 0:
+        sys.stderr.write(proc.stdout.decode("utf-8", errors="replace"))
+        sys.stderr.write(proc.stderr.decode("utf-8", errors="replace"))
+        raise SystemExit(f"Incremental upload to CT 703 failed (rc={proc.returncode})")
+    res = json.loads(proc.stdout.decode("utf-8"))
+    print(f"  Deployed {res['files']} updated/new files ({res['bytes'] / (1024 * 1024):.2f} MB) live to {res['target']}!")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--skip-export", action="store_true")
     parser.add_argument("--force-export", action="store_true")
     parser.add_argument("--ui-only", action="store_true", help="Fast spot-deploy of static_app/ + faceted.js only")
+    parser.add_argument("--full", action="store_true", help="Full atomic tarball replace instead of incremental delta sync")
     args = parser.parse_args()
     if args.ui_only:
         deploy_ui_only_to_ct703()
         return
     if not args.skip_export:
         sync_frontend_and_export(force=args.force_export)
-    deploy_to_ct703()
+    if args.full:
+        deploy_to_ct703()
+    else:
+        deploy_incremental_to_ct703()
 
 
 if __name__ == "__main__":

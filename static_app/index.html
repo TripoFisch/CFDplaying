@@ -3,9 +3,32 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Boxfish — 3D Truck Wind Tunnel Explorer · TripoFisch</title>
+  <title>Boxfish — 3D Truck Wind Tunnel Explorer &amp; CFD Aero Database · TripoFisch</title>
+  <meta name="description" content="OpenFOAM 3D CFD wind tunnel aerodynamics, highway MPG impact, drag coefficient (Cd/CdA), crosswind stability, and aeroacoustics database for the 2020 Honda Ridgeline and 2024 Toyota Tacoma with aftermarket racks, tonneaus, toppers, lifts, and tires." />
+  <meta name="theme-color" content="#0b0f17" />
+  <meta name="robots" content="index,follow,max-image-preview:large,max-snippet:-1,max-video-preview:-1" />
+  <link rel="canonical" href="https://tripofisch.com/boxfish/app/" />
+  <link rel="alternate" type="text/html" title="Boxfish Full CFD Results Table (Static HTML)" href="./data/mega-chart.html" />
+  <link rel="alternate" type="text/csv" title="Boxfish CFD Results Dataset (CSV)" href="./data/boxfish_cfd_results.csv" />
+  <link rel="alternate" type="application/json" title="Boxfish CFD Results Dataset (JSON)" href="./data/index.json" />
+  <link rel="alternate" type="text/markdown" title="Boxfish AI &amp; LLM Dataset Index" href="./llms.txt" />
+  <link rel="alternate" type="text/markdown" title="TripoFisch AI &amp; LLM Site Index" href="https://tripofisch.com/llms.txt" />
+  <meta property="og:site_name" content="TripoFisch" />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="Boxfish — 3D Truck Wind Tunnel &amp; CFD Aerodynamics Explorer" />
+  <meta property="og:description" content="Interactive OpenFOAM CFD wind tunnel explorer and sortable Mega Chart of Doom comparing drag, highway MPG, crosswind forces, and wind noise across 2020 Honda Ridgeline and 2024 Toyota Tacoma builds." />
+  <meta property="og:url" content="https://tripofisch.com/boxfish/app/" />
+  <meta property="og:image" content="https://tripofisch.com/boxfish/app/assets/boxfish-icon.png" />
+  <meta property="og:image:alt" content="Boxfish — geometric wireframe yellow boxfish inside a wind tunnel" />
+  <meta name="twitter:card" content="summary" />
+  <meta name="twitter:title" content="Boxfish — 3D Truck Wind Tunnel &amp; CFD Database" />
+  <meta name="twitter:description" content="OpenFOAM CFD aerodynamic drag, highway MPG, crosswind yaw, and aeroacoustics dataset for pickup trucks and overland accessories." />
+  <meta name="twitter:image" content="https://tripofisch.com/boxfish/app/assets/boxfish-icon.png" />
+  <meta name="twitter:image:alt" content="Boxfish — geometric wireframe yellow boxfish inside a wind tunnel" />
   <link rel="icon" type="image/png" href="./assets/boxfish-icon.png" />
-  <link rel="stylesheet" href="./styles.css?v=17" />
+  <link rel="stylesheet" href="./styles.css?v=18" />
+  <!-- BOXFISH_JSONLD -->
+  <script defer src="/u/script.js" data-website-id="e683271e-79c6-4a90-a35f-d687b6d03cec" data-host-url="/u" data-do-not-track="true"></script>
   <script src="./vendor/plotly-2.35.2.min.js"></script>
 </head>
 <body>
@@ -354,10 +377,42 @@
 
         <div class="mega-col-bar" id="mega-col-bar"></div>
 
-        <div class="mega-table-wrap" id="mega-table-wrap"></div>
+        <div class="mega-table-wrap" id="mega-table-wrap" role="region" aria-label="Boxfish CFD Wind Tunnel Results Matrix" tabindex="0"></div>
+
+        <div class="mega-ai-footer">
+          <span class="hint">Machine-readable &amp; crawlable exports:</span>
+          <a href="./data/mega-chart.html">Full Static HTML Table ↗</a>
+          <span>·</span>
+          <a href="./data/boxfish_cfd_results.csv" download>Static CSV Dataset ↓</a>
+          <span>·</span>
+          <a href="./data/index.json">JSON Index ↗</a>
+          <span>·</span>
+          <a href="./llms.txt">llms.txt ↗</a>
+        </div>
       </div>
     </section>
+
+    <noscript>
+      <div class="card" style="margin-top:16px;">
+        <h2>Boxfish — OpenFOAM 3D Truck CFD Aerodynamics Dataset</h2>
+        <p>JavaScript is required for the interactive 3D Wind Tunnel and Configurator. You can browse the complete, crawlable CFD results table directly without JavaScript:</p>
+        <ul>
+          <li><a href="./data/mega-chart.html">Complete Boxfish CFD Results Table (Static HTML — Mega Chart of Doom)</a></li>
+          <li><a href="./data/boxfish_cfd_results.csv">Download Full CFD Dataset (CSV)</a></li>
+          <li><a href="./data/index.json">Structured Dataset Index (JSON)</a></li>
+          <li><a href="./llms.txt">AI / LLM Dataset Summary (llms.txt)</a></li>
+        </ul>
+      </div>
+    </noscript>
   </main>
+
+  <footer class="app-footer">
+    <div class="app-footer-inner">
+      <span><a href="https://tripofisch.com/">TripoFisch</a> · <a href="https://tripofisch.com/boxfish/">Boxfish Overview</a> · <a href="https://tripofisch.com/fish/boxfish/">About the Boxfish</a></span>
+      <span>Open Data: <a href="./data/mega-chart.html">Static HTML Table</a> · <a href="./data/boxfish_cfd_results.csv" download>CSV</a> · <a href="./data/index.json">JSON</a> · <a href="./llms.txt">llms.txt</a></span>
+      <span>Cookie-free usage analytics · <a href="https://tripofisch.com/privacy/">Privacy</a></span>
+    </div>
+  </footer>
 
   <!-- IMAGE LIGHTBOX MODAL -->
   <div id="img-lightbox" class="modal-backdrop hidden" role="dialog" aria-modal="true">
@@ -488,6 +543,6 @@
     </div>
   </div>
 
-  <script type="module" src="./app.js?v=22"></script>
+  <script type="module" src="./app.js?v=24"></script>
 </body>
 </html>
