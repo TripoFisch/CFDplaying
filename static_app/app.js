@@ -14,7 +14,7 @@ import {
   stanceKeyFromConfig,
   stanceLabelFromKey,
   yawLabelFromKey,
-} from './faceted.js?v=14';
+} from './faceted.js?v=15';
 import { analyzeWeightBalanceClient } from './stability_client.js?v=2';
 
 const el = (id) => document.getElementById(id);
@@ -543,7 +543,7 @@ function renderFacetConfigurator() {
     crumbs.push(`<button type="button" class="facet-crumb wind-crumb" data-remove-yaw="1">🌬 ${yawLabelFromKey(state.facetYaw)} <span>×</span></button>`);
   }
   if (state.facetStance) {
-    crumbs.push(`<button type="button" class="facet-crumb" data-remove-stance="1">${stanceLabelFromKey(state.facetStance)} <span>×</span></button>`);
+    crumbs.push(`<button type="button" class="facet-crumb" data-remove-stance="1">${stanceLabelFromKey(state.facetStance, state.activeVehicleId)} <span>×</span></button>`);
   }
   for (const pid of state.facetPartIds) {
     const p = state.partsById.get(pid);
@@ -1339,7 +1339,7 @@ async function selectResultRun(runId) {
     `<span class="tier-badge ${pi.cls}">${pi.short}</span>`,
     `<span class="badge">${run.config?.speed_mph ?? 70} mph · Yaw ${run.config?.yaw_deg ?? 0}°</span>`,
   ];
-  if (stKey !== 'stock') badges.push(`<span class="badge badge-cyan">${stanceLabelFromKey(stKey)}</span>`);
+  if (stKey !== 'stock') badges.push(`<span class="badge badge-cyan">${stanceLabelFromKey(stKey, state.activeVehicleId)}</span>`);
   if (m.cell_count) badges.push(`<span class="badge">${(m.cell_count / 1e6).toFixed(2)}M cells</span>`);
   if (m.rotating_wheels) badges.push(`<span class="badge badge-cyan">Spinning Wheels</span>`);
   el('res-meta-badges').innerHTML = badges.join('');
@@ -1984,7 +1984,7 @@ function refreshStabilityUI() {
   const st = normalizeStanceObj(run.config?.stance);
   const stKey = stanceKeyFromConfig(run.config);
   const stBadge = el('wb-stance-badge');
-  if (stBadge) stBadge.textContent = stKey === 'stock' ? 'Stock Stance' : stanceLabelFromKey(stKey);
+  if (stBadge) stBadge.textContent = stKey === 'stock' ? 'Stock Stance' : stanceLabelFromKey(stKey, state.activeVehicleId);
 
   const payloadCfg = {
     curb_weight_lbs: parseFloat(el('wb-curb')?.value || '4480'),

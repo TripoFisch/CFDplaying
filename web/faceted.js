@@ -45,8 +45,18 @@ export function stanceKeyFromConfig(cfg) {
   return `lift_${st.lift_in.toFixed(2)}__${st.tire_size}`;
 }
 
-export function stanceLabelFromKey(key) {
-  if (!key || key === 'stock') return 'Stock Height · 29.6" Tires';
+const STOCK_TIRE_BY_VEHICLE = {
+  ridgeline_mk2: '29.6"',
+  tacoma_2024: '31.6"',
+};
+
+export function stockTireLabel(vehicleId = null) {
+  return STOCK_TIRE_BY_VEHICLE[vehicleId] || '29.6"';
+}
+
+export function stanceLabelFromKey(key, vehicleId = null) {
+  const stockOd = stockTireLabel(vehicleId);
+  if (!key || key === 'stock') return `Stock Height · ${stockOd} Tires`;
   const m = key.match(/^lift_([\d.]+)__(.+)$/);
   if (!m) return key;
   const lift = parseFloat(m[1]);
@@ -54,8 +64,8 @@ export function stanceLabelFromKey(key) {
   const parts = [];
   if (lift > 0.001) parts.push(`${lift % 1 === 0 ? lift.toFixed(1) : lift}" Lift`);
   if (tire !== 'stock') parts.push(TIRE_SHORT_MAP[tire] || tire);
-  else if (lift > 0.001) parts.push('Stock 29.6" Tires');
-  return parts.join(' + ') || 'Stock Height · 29.6" Tires';
+  else if (lift > 0.001) parts.push(`Stock ${stockOd} Tires`);
+  return parts.join(' + ') || `Stock Height · ${stockOd} Tires`;
 }
 
 export function speedKeyFromConfig(cfg) {
@@ -219,7 +229,8 @@ export function getRunPartNames(run, partsById) {
 export function canonicalBuildTitle(run, partsById) {
   const modIds = getRunModPartIds(run, partsById);
   const stKey = stanceKeyFromConfig(run?.config);
-  const stShort = stKey === 'stock' ? '' : stanceLabelFromKey(stKey);
+  const vehId = run?.vehicle_id || run?.config?.vehicle_id || null;
+  const stShort = stKey === 'stock' ? '' : stanceLabelFromKey(stKey, vehId);
 
   if (modIds.length === 0) {
     return stShort ? `Base Truck + ${stShort}` : 'Base Truck (Stock)';
@@ -347,6 +358,7 @@ export function buildFacetIndex(completedRuns, parts) {
     });
 
   // Collect all stances present in completed runs (stock always first)
+  const indexVehId = records[0]?.run?.vehicle_id || records[0]?.run?.config?.vehicle_id || null;
   const stanceKeys = new Set(['stock']);
   for (const rec of records) stanceKeys.add(rec.stanceKey);
   const stanceOptions = Array.from(stanceKeys)
@@ -355,8 +367,8 @@ export function buildFacetIndex(completedRuns, parts) {
       id: key,
       kind: 'stance',
       group: 'stance',
-      label: stanceLabelFromKey(key),
-      fullName: stanceLabelFromKey(key),
+      label: stanceLabelFromKey(key, indexVehId),
+      fullName: stanceLabelFromKey(key, indexVehId),
     }));
 
   // Collect all mod parts grouped into the 5 accessory column boxes
