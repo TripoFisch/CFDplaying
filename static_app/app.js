@@ -16,7 +16,7 @@ import {
   stanceKeyFromConfig,
   stanceLabelFromKey,
   yawLabelFromKey,
-} from './faceted.js?v=16';
+} from './faceted.js?v=17';
 import { analyzeWeightBalanceClient } from './stability_client.js?v=2';
 
 const el = (id) => document.getElementById(id);

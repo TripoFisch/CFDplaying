@@ -396,11 +396,24 @@ export function buildFacetIndex(completedRuns, parts, vehicles = null) {
   groupBuckets.set('vehicle', vehicleOptions);
   groupBuckets.set('stance', stanceOptions);
 
+function shortVehicleTag(vid, vspec = null) {
+  if (vspec?.tag) return vspec.tag;
+  const raw = (vspec?.short_name || vspec?.name || vid || '').trim();
+  // Strip leading 4-digit year and common make prefixes so "2020 Honda Ridgeline" -> "Ridgeline", "2024 Ford F-150" -> "F-150"
+  const stripped = raw
+    .replace(/^\d{4}\s+/, '')
+    .replace(/^(Honda|Toyota|Ford|Chevrolet|Chevy|GMC|Ram|Nissan|Jeep|Rivian|Subaru|Hyundai|Kia|Tesla)\s+/i, '')
+    .replace(/\s+(AWD|4WD|RWD|TRD\s+Sport|Mk\d+|\([^)]*\)).*$/i, '')
+    .trim();
+  return stripped || raw || vid;
+}
+
   for (const p of modParts) {
     const grp = classifyPartFacet(p);
     const pVid = p.vehicle_id || 'ridgeline_mk2';
-    const vShort = vehMap.get(pVid)?.short_name || (pVid.includes('tacoma') ? 'Tacoma' : 'Ridgeline');
-    const shortTag = pVid.includes('tacoma') ? 'Tacoma' : 'Ridgeline';
+    const vspec = vehMap.get(pVid);
+    const vShort = vspec?.short_name || vspec?.name || pVid;
+    const shortTag = shortVehicleTag(pVid, vspec);
     groupBuckets.get(grp).push({
       id: p.id,
       kind: 'part',
@@ -416,16 +429,6 @@ export function buildFacetIndex(completedRuns, parts, vehicles = null) {
   for (const g of FACET_GROUPS) {
     if (g.id === 'stance' || g.id === 'vehicle') continue;
     const list = groupBuckets.get(g.id);
-    // Disambiguate duplicate short labels across vehicles (e.g. OEM Hood Bug Shield on both trucks)
-    if (multiVehicle) {
-      const counts = new Map();
-      for (const it of list) counts.set(it.baseLabel, (counts.get(it.baseLabel) || 0) + 1);
-      for (const it of list) {
-        if ((counts.get(it.baseLabel) || 0) > 1) {
-          it.dupAcrossVehicles = true;
-        }
-      }
-    }
     list.sort((a, b) => a.baseLabel.localeCompare(b.baseLabel) || (a.vehicleTag || '').localeCompare(b.vehicleTag || ''));
   }
 
@@ -584,12 +587,12 @@ export function evaluateFacetState(index, {
       } else {
         const isSelected = selectedPartIds.has(opt.id);
         const showTag = index.multiVehicle && !selectedVehicle;
-        const label = (showTag && opt.dupAcrossVehicles) ? `${opt.baseLabel} (${opt.vehicleTag})` : opt.baseLabel;
+        const label = opt.baseLabel;
         if (isSelected) {
           return {
             ...opt,
             label,
-            showVehicleTag: showTag && !opt.dupAcrossVehicles,
+            showVehicleTag: showTag,
             selected: true,
             available: true,
             runCount: compatibleRuns.length,
@@ -602,7 +605,7 @@ export function evaluateFacetState(index, {
         return {
           ...opt,
           label,
-          showVehicleTag: showTag && !opt.dupAcrossVehicles,
+          showVehicleTag: showTag,
           selected: false,
           available: matching.length > 0,
           runCount: matching.length,
