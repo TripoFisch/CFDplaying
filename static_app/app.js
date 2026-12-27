@@ -5,7 +5,9 @@ import {
   buildFacetIndex,
   canonicalBuildTitle,
   canonicalRunLabel,
+  classifyPartFacet,
   evaluateFacetState,
+  getRunModPartIds,
   getRunPartNames,
   normalizeStanceObj,
   presetInfo,
@@ -14,7 +16,7 @@ import {
   stanceKeyFromConfig,
   stanceLabelFromKey,
   yawLabelFromKey,
-} from './faceted.js?v=15';
+} from './faceted.js?v=16';
 import { analyzeWeightBalanceClient } from './stability_client.js?v=2';
 
 const el = (id) => document.getElementById(id);
@@ -44,22 +46,34 @@ const FIELD_META = {
 const state = {
   manifest: null,
   vehicles: [],
-  activeVehicleId: 'ridgeline_mk2',
+  vehiclesById: new Map(),
+  activeVehicleId: 'ridgeline_mk2', // used for Tab 2 (Best Mods & Winners)
   allParts: [],
+  allPartsById: new Map(),
   allRuns: [],
+  allRunsById: new Map(),
   parts: [],
   partsById: new Map(),
   runs: [],
   runsById: new Map(),
-  // Faceted Configurator
+  // Faceted Configurator (multi-vehicle!)
+  hasUserConfigured: false,
+  facetVehicle: null,
   facetStance: null,
   facetPartIds: new Set(),
   facetTier: 'all',
   facetSpeed: 'all',
   facetYaw: 'all',
-  facetSelectedRunId: null,
-  pinnedRunIds: [],
-  // Active Run Inspection
+  facetShowAllMatches: false,
+  // Mega Chart of Doom (Tab 3)
+  mega: {
+    vehicle: 'all',
+    tier: 'all',
+    search: '',
+    sortCol: 'drag_n',
+    sortDir: 'asc',
+  },
+  // Active Run Inspection (Slices + 3D + W&B)
   activeRunId: null,
   boxSliceSel: {
     y_u_mag: 'y3_centerline',
@@ -75,31 +89,91 @@ const state = {
   lbSlice: { active: false, runId: null, group: 'y', key: 'y3_centerline', field: 'u_mag' },
   // Lazy per-run detail cache (scales to 3,000+ runs!)
   detailCache: new Map(),
-  // Gate Tabs 3 & 4 until user actively configures/selects a build in Tab 1 or Tab 2
-  buildChosen: false,
   // W&B
   wbRunId: null,
   wbWeightOverrides: {},
 };
 
-function unlockBuildTabs(runId = null) {
-  state.buildChosen = true;
-  if (runId) {
-    state.activeRunId = runId;
-    state.wbRunId = runId;
+function isFactoryAirDamPart(part) {
+  return /front chin air dam/i.test(part?.name || '');
+}
+
+/**
+ * Find the true 70 mph 0° calm stock baseline for a vehicle (preferring matching preset tier).
+ * NEVER falls back to yawed, non-70-mph, or lifted/modded runs (prevents bogus 200 MPG bugs!).
+ */
+function findStockBaselineForVehicle(vid, preset, allRuns = state.allRuns, partsById = state.allPartsById) {
+  const candidates = [];
+  for (const r of allRuns || []) {
+    if ((r.vehicle_id || 'ridgeline_mk2') !== vid) continue;
+    if (r.metrics?.drag_n == null) continue;
+    const spd = Math.round(parseFloat(r.config?.speed_mph ?? 70) || 70);
+    const yaw = Math.abs(parseFloat(r.config?.yaw_deg ?? 0) || 0);
+    if (spd !== 70 || yaw >= 0.5) continue;
+    if (stanceKeyFromConfig(r.config) !== 'stock') continue;
+    const modIds = getRunModPartIds(r, partsById);
+    const nonAirDamMods = modIds.filter(id => !isFactoryAirDamPart(partsById.get(id)));
+    if (nonAirDamMods.length > 0) continue;
+    // On Tacoma, factory stock has the OEM Front Chin Air Dam installed (priority 0); 0-mod air-dam-removed is priority 1
+    const isFactoryStock = vid === 'tacoma_2024' ? (modIds.length === 1) : (modIds.length === 0);
+    const tierMatch = r.preset === preset ? 0 : (r.preset === 'eng_aero' ? 1 : (r.preset === 'quick_aero' ? 2 : 3));
+    candidates.push({ run: r, factoryRank: isFactoryStock ? 0 : 1, tierMatch });
   }
-  for (const id of ['nav-tab-results', 'nav-tab-stability']) {
-    const b = el(id);
-    if (b) {
-      b.disabled = false;
-      b.classList.remove('tab-locked');
-      b.removeAttribute('title');
+  if (!candidates.length) return null;
+  candidates.sort((a, b) => a.factoryRank - b.factoryRank || a.tierMatch - b.tierMatch);
+  return candidates[0].run;
+}
+
+/**
+ * Compute honest Est. Highway MPG (70 mph) & ΔDrag vs the vehicle's true 70 mph 0° stock baseline.
+ * Returns null for MPG when speed != 70 mph, |yaw| > 45°, or no 70 mph 0° stock baseline exists yet.
+ */
+function computeAeroMpgDelta(run, partsById = state.allPartsById, customRefMpg = null) {
+  const vid = run.vehicle_id || 'ridgeline_mk2';
+  const vspec = vehicleSpecFor(vid);
+  const m = run.metrics || {};
+  const refMpg = customRefMpg != null ? Number(customRefMpg) : Number(vspec.ref_mpg || 21.0);
+  const refGal100 = 100.0 / refMpg;
+  const speedMph = Math.round(parseFloat(run.config?.speed_mph ?? 70) || 70);
+  const yawDeg = parseFloat(run.config?.yaw_deg ?? 0) || 0;
+  const baseRun = findStockBaselineForVehicle(vid, run.preset, state.allRuns, partsById);
+  if (!baseRun || baseRun.metrics?.drag_n == null || m.drag_n == null) {
+    return { baseRun: null, estMpg: null, deltaMpg: null, deltaDragN: null, deltaDragPct: null };
+  }
+  const isSelf = baseRun.id === run.id;
+  // Only compute ΔDrag vs 70 mph 0° stock when run is at 70 mph
+  let deltaDragN = null;
+  let deltaDragPct = null;
+  if (speedMph === 70) {
+    deltaDragN = isSelf ? 0 : (m.drag_n - baseRun.metrics.drag_n);
+    deltaDragPct = baseRun.metrics.drag_n ? (100.0 * deltaDragN / baseRun.metrics.drag_n) : 0;
+  }
+  // Only compute Est. Highway MPG at 70 mph and reasonable driving yaw (<= 45°, excludes tailwinds/broadside)
+  let estMpg = null;
+  let deltaMpg = null;
+  if (speedMph === 70 && Math.abs(yawDeg) <= 45.5 && m.aero_gal_per_100mi != null && baseRun.metrics?.aero_gal_per_100mi != null) {
+    if (isSelf) {
+      estMpg = refMpg;
+      deltaMpg = 0;
+    } else {
+      const totalGal100 = refGal100 + (m.aero_gal_per_100mi - baseRun.metrics.aero_gal_per_100mi);
+      if (totalGal100 > 1.5) {
+        estMpg = 100.0 / totalGal100;
+        deltaMpg = estMpg - refMpg;
+      }
     }
   }
+  return { baseRun, estMpg, deltaMpg, deltaDragN, deltaDragPct };
+}
+
+function vehicleSpecFor(vid) {
+  return state.vehiclesById.get(vid)
+    || state.manifest?.vehicle_defaults
+    || { id: 'ridgeline_mk2', name: '2020 Honda Ridgeline AWD (Mk2)', short_name: '2020 Honda Ridgeline', curb_weight_lbs: 4480, ref_mpg: 21.0 };
 }
 
 async function ensureRunDetail(runId) {
-  const run = state.runsById.get(runId);
+  const run = state.allRunsById.get(runId);
   if (!run) return null;
   if (run._detailLoaded) return run;
   if (state.detailCache.has(runId)) {
@@ -124,6 +198,15 @@ async function ensureRunDetail(runId) {
   return run;
 }
 
+function openRunInSlices(runId) {
+  if (!runId || !state.allRunsById.has(runId)) return;
+  state.activeRunId = runId;
+  state.wbRunId = runId;
+  state.wbWeightOverrides = {};
+  switchTab('results');
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
 // ---------- Interactive 3D Viewer State ----------
 const v3d = {
   initialized: false,
@@ -145,23 +228,13 @@ const v3d = {
 };
 
 function switchTab(tabName) {
-  if ((tabName === 'results' || tabName === 'stability') && !state.buildChosen) return;
   document.querySelectorAll('.nav-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === tabName));
   document.querySelectorAll('.tab-panel').forEach(p => p.classList.toggle('active', p.id === `tab-${tabName}`));
   if (tabName === 'results' && state.activeRunId) selectResultRun(state.activeRunId);
   if (tabName === 'stability') refreshStabilityUI();
   if (tabName === 'winners') renderWinnersTab();
+  if (tabName === 'megachart') renderMegaChart();
   setTimeout(() => window.dispatchEvent(new Event('resize')), 40);
-}
-
-// ---------- Faceted Column-Box Configurator & Pin-to-Compare ----------
-function togglePinRun(runId) {
-  if (!runId) return;
-  const i = state.pinnedRunIds.indexOf(runId);
-  if (i >= 0) state.pinnedRunIds.splice(i, 1);
-  else state.pinnedRunIds.push(runId);
-  renderFacetConfigurator();
-  renderPinTrayAndCompare();
 }
 
 function buildTruckWindCompassSvg(yawOptions, activeYawKey) {
@@ -325,21 +398,14 @@ function buildTruckWindCompassSvg(yawOptions, activeYawKey) {
 }
 
 function activeVehicleSpec() {
-  return (state.vehicles || []).find(v => v.id === state.activeVehicleId)
-    || state.manifest?.vehicle_defaults
-    || { id: 'ridgeline_mk2', name: 'Honda Ridgeline AWD (Mk2)', short_name: 'Honda Ridgeline', curb_weight_lbs: 4480, ref_mpg: 21.0 };
+  return vehicleSpecFor(state.activeVehicleId);
 }
 
 function renderVehicleSwitcher() {
-  const host = el('vehicle-switcher');
-  if (!host) return;
+  const hosts = document.querySelectorAll('.vehicle-switcher');
+  if (!hosts.length) return;
   const vehicles = state.vehicles || [];
-  if (vehicles.length <= 1) {
-    host.classList.add('hidden');
-    return;
-  }
-  host.classList.remove('hidden');
-  host.innerHTML = vehicles.map(v => {
+  const markup = vehicles.map(v => {
     const cnt = (state.allRuns || []).filter(r => (r.vehicle_id || 'ridgeline_mk2') === v.id).length;
     const isAct = v.id === state.activeVehicleId;
     return `
@@ -349,16 +415,25 @@ function renderVehicleSwitcher() {
       </button>
     `;
   }).join('');
-  host.querySelectorAll('.veh-pill').forEach(btn => {
-    btn.addEventListener('click', () => {
-      if (btn.dataset.vid !== state.activeVehicleId) {
-        selectVehicle(btn.dataset.vid);
-      }
+
+  hosts.forEach(host => {
+    if (vehicles.length <= 1) {
+      host.classList.add('hidden');
+      return;
+    }
+    host.classList.remove('hidden');
+    host.innerHTML = markup;
+    host.querySelectorAll('.veh-pill').forEach(btn => {
+      btn.addEventListener('click', () => {
+        if (btn.dataset.vid !== state.activeVehicleId) {
+          selectWinnersVehicle(btn.dataset.vid);
+        }
+      });
     });
   });
 }
 
-function selectVehicle(vid) {
+function selectWinnersVehicle(vid) {
   state.activeVehicleId = vid;
   const spec = activeVehicleSpec();
   state.parts = (state.allParts || []).filter(p => (p.vehicle_id || 'ridgeline_mk2') === vid);
@@ -366,39 +441,19 @@ function selectVehicle(vid) {
   state.runs = (state.allRuns || []).filter(r => (r.vehicle_id || 'ridgeline_mk2') === vid);
   state.runsById = new Map(state.runs.map(r => [r.id, r]));
 
-  // Reset per-vehicle UI selections cleanly
-  state.facetStance = null;
-  state.facetPartIds.clear();
-  state.facetTier = 'all';
-  state.facetSpeed = 'all';
-  state.facetYaw = 'all';
-  state.facetSelectedRunId = null;
-  state.pinnedRunIds = [];
-  state.wbWeightOverrides = {};
-  state.activeRunId = null;
-  state.wbRunId = null;
-
-  if (el('brand-title')) el('brand-title').textContent = 'Boxfish';
-  if (el('brand-sub')) el('brand-sub').textContent = `${spec.short_name || spec.name} · OpenFOAM 3D Wind Tunnel & Stability Lab`;
-  if (el('config-heading')) el('config-heading').textContent = `Configure Your ${spec.short_name || spec.name}`;
-  if (el('wb-curb') && spec.curb_weight_lbs) el('wb-curb').value = Math.round(spec.curb_weight_lbs);
-  if (el('multi-ref-mpg') && spec.ref_mpg) el('multi-ref-mpg').value = Number(spec.ref_mpg).toFixed(1);
+  const shortVeh = spec.short_name || spec.name;
+  if (el('winners-heading')) el('winners-heading').textContent = `1. Best & Worst Single Mods Done to a Stock ${shortVeh} (70 mph)`;
   if (el('winners-ref-mpg') && spec.ref_mpg) el('winners-ref-mpg').value = Number(spec.ref_mpg).toFixed(1);
 
-  const modCount = state.parts.filter(p => p.role !== 'base').length;
-  el('pill-dataset').textContent = `${state.runs.length} Runs · ${modCount} Mod${modCount === 1 ? '' : 's'}`;
-
-  const defRun = pickDefaultStockRun();
-  if (defRun) {
-    state.activeRunId = defRun.id;
-    state.wbRunId = defRun.id;
-  }
   renderVehicleSwitcher();
-  renderFacetConfigurator();
-  renderPinTrayAndCompare();
   renderWinnersTab();
-  if (state.activeRunId) selectResultRun(state.activeRunId);
-  switchTab('compare');
+}
+
+function updateFacetConfiguredFlag() {
+  state.hasUserConfigured = Boolean(
+    state.facetVehicle || state.facetStance || state.facetPartIds.size > 0
+    || state.facetTier !== 'all' || state.facetSpeed !== 'all' || state.facetYaw !== 'all'
+  );
 }
 
 function renderFacetConfigurator() {
@@ -407,39 +462,9 @@ function renderFacetConfigurator() {
   const matchBanner = el('facet-match-banner');
   if (!grid || !activeStrip || !matchBanner) return;
 
-  if (!state.runs.length) {
-    const spec = activeVehicleSpec();
-    const windBar = el('facet-wind-bar');
-    if (windBar) windBar.innerHTML = '';
-    activeStrip.innerHTML = `<span class="facet-base-pill">${spec.name}</span><span class="hint">Wind tunnel simulations are queued &amp; running — results auto-publish here as soon as the first run finishes!</span>`;
-    grid.innerHTML = '';
-    matchBanner.innerHTML = `
-      <div class="veh-empty-stage">
-        <div>
-          ${spec.preview_img ? `<img src="${spec.preview_img}" alt="${spec.name} 3D CAD Model" />` : '<div class="empty-state">3D CAD Ready</div>'}
-        </div>
-        <div style="display:flex;flex-direction:column;gap:10px;">
-          <div>
-            <span class="badge badge-cyan">NEW VEHICLE · WIND TUNNEL QUEUED</span>
-            <h2 style="margin:6px 0 4px;font-size:20px;color:#f8fafc;">${spec.name}</h2>
-            <div class="hint">${spec.subtitle || ''}</div>
-          </div>
-          <p style="margin:0;color:#cbd5e1;font-size:13px;line-height:1.6;">
-            Full-scale 3D CAD exterior, ladder chassis, TRD Sport wheels, and separate toggleable <strong>OEM Front Chin Air Dam</strong> are prepped and queued for OpenFOAM CFD (ULTIMATE Air Dam ON vs. OFF + full 360° Crosswind &amp; Tailwind Polar).
-          </p>
-          ${spec.source_credit ? `<div class="hint">Base 3D Model Credit: <a href="${spec.source_credit}" target="_blank" rel="noopener" style="color:#38bdf8;">${spec.source_credit} ↗</a></div>` : ''}
-          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:4px;">
-            <button type="button" class="btn-primary" id="btn-back-ridgeline">← Explore Honda Ridgeline Runs</button>
-          </div>
-        </div>
-      </div>
-    `;
-    el('btn-back-ridgeline')?.addEventListener('click', () => selectVehicle('ridgeline_mk2'));
-    return;
-  }
-
-  const index = buildFacetIndex(state.runs, state.parts);
+  const index = buildFacetIndex(state.allRuns, state.allParts, state.vehicles);
   const evalState = evaluateFacetState(index, {
+    selectedVehicle: state.facetVehicle,
     selectedStance: state.facetStance,
     selectedPartIds: state.facetPartIds,
     tierFilter: state.facetTier,
@@ -510,7 +535,7 @@ function renderFacetConfigurator() {
             ${activeReadout}
           </div>
           <div class="facet-wind-row">${allYawBtn}${yawBtns}</div>
-          <div class="hint" style="margin-top:2px;">Click any bearing arrow around the truck (or pill) to filter · +Yaw hits Passenger side, −Yaw hits Driver side · Click again to show all</div>
+          <div class="hint" style="margin-top:2px;">Click any bearing arrow around the truck (or pill) to filter · +Yaw hits Passenger side, −Yaw hits Driver side · Click again to clear</div>
         </div>
       </div>
     `;
@@ -518,8 +543,8 @@ function renderFacetConfigurator() {
       btn.addEventListener('click', () => {
         const next = btn.dataset.speed;
         state.facetSpeed = (next !== 'all' && state.facetSpeed === next) ? 'all' : next;
-        state.facetSelectedRunId = null;
-        unlockBuildTabs();
+        state.facetShowAllMatches = false;
+        updateFacetConfiguredFlag();
         renderFacetConfigurator();
       });
     });
@@ -527,15 +552,19 @@ function renderFacetConfigurator() {
       btn.addEventListener('click', () => {
         const next = btn.dataset.yaw;
         state.facetYaw = (next !== 'all' && state.facetYaw === next) ? 'all' : next;
-        state.facetSelectedRunId = null;
-        unlockBuildTabs();
+        state.facetShowAllMatches = false;
+        updateFacetConfiguredFlag();
         renderFacetConfigurator();
       });
     });
   }
 
   // Breadcrumb strip
-  const crumbs = ['<span class="facet-base-pill">Base Truck</span>'];
+  const crumbs = [];
+  if (state.facetVehicle) {
+    const vspec = vehicleSpecFor(state.facetVehicle);
+    crumbs.push(`<button type="button" class="facet-crumb" data-remove-vehicle="1">🚗 ${vspec.short_name || vspec.name} <span>×</span></button>`);
+  }
   if (state.facetSpeed !== 'all') {
     crumbs.push(`<button type="button" class="facet-crumb speed-crumb" data-remove-speed="1">⚡ ${speedLabelFromKey(state.facetSpeed)} <span>×</span></button>`);
   }
@@ -543,236 +572,167 @@ function renderFacetConfigurator() {
     crumbs.push(`<button type="button" class="facet-crumb wind-crumb" data-remove-yaw="1">🌬 ${yawLabelFromKey(state.facetYaw)} <span>×</span></button>`);
   }
   if (state.facetStance) {
-    crumbs.push(`<button type="button" class="facet-crumb" data-remove-stance="1">${stanceLabelFromKey(state.facetStance, state.activeVehicleId)} <span>×</span></button>`);
+    crumbs.push(`<button type="button" class="facet-crumb" data-remove-stance="1">${stanceLabelFromKey(state.facetStance, state.facetVehicle)} <span>×</span></button>`);
   }
   for (const pid of state.facetPartIds) {
-    const p = state.partsById.get(pid);
+    const p = state.allPartsById.get(pid);
     crumbs.push(`<button type="button" class="facet-crumb" data-remove-part="${pid}">${shortPartName(p?.name || pid)} <span>×</span></button>`);
   }
-  if (state.facetPartIds.size === 0 && !state.facetStance && state.facetSpeed === 'all' && state.facetYaw === 'all') {
-    crumbs.push(`<span class="hint">Showing all ${evalState.pool.length} wind-tunnel runs — click any speed, crosswind yaw, accessory, or lift/tire box below to filter</span>`);
+  if (!state.hasUserConfigured) {
+    crumbs.push(`<span class="hint">Nothing selected yet — click a vehicle, stance, accessory, speed, or wind angle below</span>`);
   } else {
-    crumbs.push(`<span class="hint">${evalState.compatibleRuns.length} compatible run${evalState.compatibleRuns.length === 1 ? '' : 's'}</span>`);
+    crumbs.push(`<span class="hint">${evalState.compatibleRuns.length} matching run${evalState.compatibleRuns.length === 1 ? '' : 's'}</span>`);
   }
   activeStrip.innerHTML = crumbs.join('');
 
+  activeStrip.querySelectorAll('[data-remove-vehicle]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      state.facetVehicle = null;
+      state.facetShowAllMatches = false;
+      updateFacetConfiguredFlag();
+      renderFacetConfigurator();
+    });
+  });
   activeStrip.querySelectorAll('[data-remove-speed]').forEach(btn => {
     btn.addEventListener('click', () => {
       state.facetSpeed = 'all';
-      state.facetSelectedRunId = null;
+      state.facetShowAllMatches = false;
+      updateFacetConfiguredFlag();
       renderFacetConfigurator();
     });
   });
   activeStrip.querySelectorAll('[data-remove-yaw]').forEach(btn => {
     btn.addEventListener('click', () => {
       state.facetYaw = 'all';
-      state.facetSelectedRunId = null;
+      state.facetShowAllMatches = false;
+      updateFacetConfiguredFlag();
       renderFacetConfigurator();
     });
   });
-
   activeStrip.querySelectorAll('[data-remove-stance]').forEach(btn => {
     btn.addEventListener('click', () => {
       state.facetStance = null;
-      state.facetSelectedRunId = null;
+      state.facetShowAllMatches = false;
+      updateFacetConfiguredFlag();
       renderFacetConfigurator();
     });
   });
   activeStrip.querySelectorAll('[data-remove-part]').forEach(btn => {
     btn.addEventListener('click', () => {
       state.facetPartIds.delete(btn.dataset.removePart);
-      state.facetSelectedRunId = null;
+      state.facetShowAllMatches = false;
+      updateFacetConfiguredFlag();
       renderFacetConfigurator();
     });
   });
 
-  // Live Configurator Stage (Visual Truck Preview + KPIs + Direct 3D Launch + Add to Compare)
-  const stockByTier = new Map();
-  const stockByCond = new Map();
-  for (const r of index.records) {
-    if (r.modIds.length === 0 && r.stanceKey === 'stock' && r.run.metrics?.drag_n != null) {
-      const condKey = `${r.preset}|${Math.round(r.speedMph)}|${Math.round(r.yawDeg)}`;
-      if (!stockByCond.has(condKey)) stockByCond.set(condKey, r.run);
-      if (Math.abs(r.yawDeg) < 0.5 && Math.abs(r.speedMph - 70) < 1 && !stockByTier.has(r.preset)) {
-        stockByTier.set(r.preset, r.run);
-      }
-    }
-  }
-  const refMpg = parseFloat(el('multi-ref-mpg')?.value || '21.0');
-  const refGal100 = 100.0 / refMpg;
-
-  if (evalState.exactRuns.length > 0) {
-    let activeRec = evalState.exactRuns.find(r => r.id === state.facetSelectedRunId) || evalState.exactRuns[0];
-    state.facetSelectedRunId = activeRec.id;
-    const m = activeRec.run.metrics || {};
-    const condKey = `${activeRec.preset}|${Math.round(activeRec.speedMph)}|${Math.round(activeRec.yawDeg)}`;
-    const tierBase = stockByCond.get(condKey) || stockByTier.get(activeRec.preset) || stockByTier.get('eng_aero') || stockByTier.get('quick_aero') || state.runs[0];
-    const calmBase = stockByTier.get(activeRec.preset) || stockByTier.get('eng_aero') || stockByTier.get('quick_aero') || state.runs[0];
-    const baseDrag = tierBase?.metrics?.drag_n || 0;
-    const baseGal = calmBase?.metrics?.aero_gal_per_100mi || 0;
-    const isStockBuild = activeRec.modIds.length === 0 && activeRec.stanceKey === 'stock';
-    const dDrag = isStockBuild ? 0 : (baseDrag ? (m.drag_n - baseDrag) : 0);
-    const dPct = isStockBuild ? 0 : (baseDrag ? (100 * dDrag / baseDrag) : 0);
-    const estMpg = isStockBuild ? refMpg : (100.0 / Math.max(0.5, refGal100 + ((m.aero_gal_per_100mi || 0) - baseGal)));
-    const dMpg = estMpg - refMpg;
-    const isAdded = state.pinnedRunIds.includes(activeRec.id);
-    const previewImg = activeRec.run.preview_img || activeRec.run.slices?.surface_cp || activeRec.run.slices?.y3_centerline_u_mag || '';
-    // Keep Tab 3 & Tab 4 automatically synchronized with the active configured build!
-    state.activeRunId = activeRec.id;
-    state.wbRunId = activeRec.id;
-
-    const sgn = (v, d = 1) => `${v > 0 ? '+' : ''}${v.toFixed(d)}`;
-
-    const tierBtns = evalState.exactRuns.length > 1
-      ? `<div class="facet-tier-pills" style="margin-top:4px;"><span class="hint" style="margin-right:4px;align-self:center;">Run / Wind:</span>` +
-        evalState.exactRuns.map(er => {
-          const pi = presetInfo(er.preset);
-          const spdTag = er.speedMph !== 70 ? ` · ${er.speedMph} mph` : '';
-          const yw = Math.abs(er.yawDeg) >= 0.5 ? ` · Yaw ${er.yawDeg > 0 ? '+' : ''}${er.yawDeg}°` : '';
-          return `<button type="button" class="facet-tier-btn${er.id === activeRec.id ? ' active' : ''}" data-pick-exact="${er.id}">${pi.short}${spdTag}${yw} (${er.run.metrics?.drag_n?.toFixed(0) ?? '—'} N)</button>`;
-        }).join('') + `</div>`
-      : '';
-
-    const activeYaw = parseFloat(activeRec.run.config?.yaw_deg || 0) || 0;
-    const isYawed = Math.abs(activeYaw) >= 0.5;
-    const sideForceLbf = m.side_force_n != null ? Math.abs(m.side_force_n * 0.224809) : null;
-    // Compute SAE J1252-style wind-averaged MPG if both 0° calm and ~10° crosswind exist for this build!
-    const calmMatch = evalState.exactRuns.find(er => Math.abs(er.yawDeg) < 0.5 && Math.abs(er.speedMph - 70) < 1 && er.preset === activeRec.preset)
-      || evalState.exactRuns.find(er => Math.abs(er.yawDeg) < 0.5 && Math.abs(er.speedMph - 70) < 1);
-    const yaw10Match = evalState.exactRuns.find(er => Math.abs(Math.abs(er.yawDeg) - 10) <= 2.5 && Math.abs(er.speedMph - 70) < 1);
-    let windAvgSub = isStockBuild ? 'Reference baseline' : `${sgn(dMpg, 2)} MPG vs stock`;
-    if (calmMatch && yaw10Match && !isYawed && Math.abs(activeRec.speedMph - 70) < 1) {
-      const g0 = calmMatch.run.metrics?.aero_gal_per_100mi || 0;
-      const g10 = yaw10Match.run.metrics?.aero_gal_per_100mi || 0;
-      const gAvg = 0.55 * g0 + 0.45 * g10;
-      const waMpg = 100.0 / Math.max(0.5, refGal100 + (gAvg - baseGal));
-      windAvgSub = `${isStockBuild ? 'Calm' : sgn(dMpg, 2)} · Wind-Avg ${waMpg.toFixed(2)} MPG`;
-    }
-
-    const mountedNames = getRunPartNames(activeRec.run, state.partsById);
-    const partsChipsHtml = mountedNames.length >= 2
-      ? `<div class="facet-parts-chips">${mountedNames.map(n => `<span class="facet-part-chip">${n}</span>`).join('')}</div>`
-      : '';
-
-    const dragCls = isStockBuild ? '' : (dDrag <= 0 ? 'kpi-good' : 'kpi-bad');
-    const mpgCls = isStockBuild ? '' : (dMpg >= 0 ? 'kpi-good' : 'kpi-bad');
-
+  // RIGHT PANEL: Selected & Matching Runs (NO car picture, NO compare — pure "you select - it goes"!)
+  if (!state.hasUserConfigured) {
     matchBanner.innerHTML = `
-      <div class="config-stage-card">
-        <div class="config-stage-preview" id="btn-stage-preview-3d" title="Click to open Interactive 3D Wind Tunnel">
-          ${previewImg ? `<img src="${previewImg}" alt="${activeRec.title} Wind Tunnel Preview" />` : '<div class="empty-state">Preview unavailable</div>'}
-          ${activeRec.run.has_3d ? `<button type="button" class="config-stage-3d-btn" id="btn-stage-open-3d">▶ Spin in 3D Wind Tunnel</button>` : ''}
+      <div class="selected-panel-card is-empty">
+        <div class="selected-panel-head">
+          <h3>Selected Runs</h3>
+          <span class="badge">Empty</span>
         </div>
-        <div class="config-stage-info">
-          <div>
-            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-              <span class="hint" style="text-transform:uppercase;font-weight:800;letter-spacing:0.5px;">Selected Build</span>
-              <span class="tier-badge ${presetInfo(activeRec.preset).cls}">${activeRec.presetShort}</span>
-              ${isYawed ? `<span class="badge badge-warn">Crosswind ${activeYaw > 0 ? '+' : ''}${activeYaw.toFixed(0)}°</span>` : ''}
-              ${activeRec.run.metrics?.cell_count ? `<span class="hint">${(activeRec.run.metrics.cell_count / 1e6).toFixed(1)}M cells · ${activeRec.speedMph} mph</span>` : ''}
-            </div>
-            <div class="facet-match-title" style="font-size:18px;margin-top:3px;">${activeRec.title}</div>
-            ${partsChipsHtml}
-            ${tierBtns}
+        <div class="selected-empty-body">
+          <div style="font-size:13.5px;font-weight:700;color:#94a3b8;">Nothing Selected Yet</div>
+          <div class="hint" style="max-width:290px;line-height:1.5;">
+            Pick a <strong>Vehicle</strong>, <strong>Stance</strong>, <strong>Accessory</strong>, <strong>Speed</strong>, or <strong>Wind Angle</strong> on the left to see matching wind-tunnel runs here.
           </div>
-
-          <div class="config-stage-kpis">
-            <div class="config-mini-kpi">
-              <div class="lbl">Aero Drag @ ${activeRec.speedMph} mph</div>
-              <div class="val ${dragCls}">${m.drag_n?.toFixed(1) ?? '—'} N</div>
-              <div class="sub">${isStockBuild ? 'Stock Baseline' : `${sgn(dDrag, 1)} N (${sgn(dPct, 1)}%) vs stock`}</div>
-            </div>
-            <div class="config-mini-kpi">
-              <div class="lbl">Est. Highway MPG</div>
-              <div class="val ${mpgCls}">${estMpg.toFixed(2)} MPG</div>
-              <div class="sub">${windAvgSub}</div>
-            </div>
-            <div class="config-mini-kpi">
-              <div class="lbl">${isYawed ? 'Crosswind Side Force' : 'Drag Coeff (Cd)'}</div>
-              <div class="val">${isYawed && sideForceLbf != null ? `${sideForceLbf.toFixed(0)} lbf` : (m.cd?.toFixed(4) ?? '—')}</div>
-              <div class="sub">${isYawed ? `Cs ${Math.abs(m.cs || 0).toFixed(3)} · Cd ${m.cd?.toFixed(3)}` : `CdA ${m.cda_m2?.toFixed(3) ?? '—'} m²`}</div>
-            </div>
-            <div class="config-mini-kpi">
-              <div class="lbl">Aero Power</div>
-              <div class="val">${m.aero_power_hp?.toFixed(1) ?? '—'} HP</div>
-              <div class="sub">${m.aero_power_kw?.toFixed(1) ?? '—'} kW at ${activeRec.speedMph} mph</div>
-            </div>
-          </div>
-
-          <div class="config-stage-actions">
-            ${activeRec.run.has_3d ? `<button type="button" class="btn-primary" id="btn-facet-3d-direct">▶ Open 3D Wind Tunnel &amp; Streamers</button>` : ''}
-            <button type="button" class="btn-secondary" id="btn-facet-inspect-exact">All 6 Slices &amp; Charts →</button>
-            <button type="button" class="btn-secondary" id="btn-facet-wb-exact">W&amp;B / Tip-Over →</button>
-            <button type="button" class="btn-secondary" id="btn-facet-pin-exact" style="${isAdded ? 'border-color:#22c55e;color:#86efac;' : ''}">${isAdded ? '✓ Added to Compare (Click to Remove)' : '+ Add to Side-by-Side Compare'}</button>
-            ${state.pinnedRunIds.length > 0 ? `<button type="button" class="btn-xs" id="btn-jump-compare">View Compare (${state.pinnedRunIds.length}) ↓</button>` : ''}
-          </div>
+          <button type="button" class="btn-secondary btn-unlit" style="width:100%;margin-top:6px;" disabled>Select This →</button>
         </div>
       </div>
     `;
-    matchBanner.querySelectorAll('[data-pick-exact]').forEach(btn => {
-      btn.addEventListener('click', () => {
-        state.facetSelectedRunId = btn.dataset.pickExact;
-        renderFacetConfigurator();
-      });
+  } else if (evalState.compatibleRuns.length > 0) {
+    const exactIdSet = new Set(evalState.exactRuns.map(r => r.id));
+    // Sort matching runs: Exact matches first, then fewest extra mods, then 70 mph 0° calm, then highest tier, then lowest drag
+    const sortedMatches = [...evalState.compatibleRuns].sort((a, b) => {
+      const aEx = exactIdSet.has(a.id) ? 0 : 1;
+      const bEx = exactIdSet.has(b.id) ? 0 : 1;
+      if (aEx !== bEx) return aEx - bEx;
+      if (a.modIds.length !== b.modIds.length) return a.modIds.length - b.modIds.length;
+      const a70 = a.speedMph === 70 ? 0 : 1;
+      const b70 = b.speedMph === 70 ? 0 : 1;
+      if (a70 !== b70) return a70 - b70;
+      const aCalm = Math.abs(a.yawDeg) < 0.5 ? 0 : 1;
+      const bCalm = Math.abs(b.yawDeg) < 0.5 ? 0 : 1;
+      if (aCalm !== bCalm) return aCalm - bCalm;
+      if (Math.abs(a.yawDeg) !== Math.abs(b.yawDeg)) return Math.abs(a.yawDeg) - Math.abs(b.yawDeg);
+      if (a.presetTier !== b.presetTier) return b.presetTier - a.presetTier;
+      return (a.run.metrics?.drag_n ?? 1e9) - (b.run.metrics?.drag_n ?? 1e9);
     });
-    const launch3D = () => {
-      unlockBuildTabs(activeRec.id);
-      open3DViewer(activeRec.id, activeRec.title);
-    };
-    el('btn-stage-preview-3d')?.addEventListener('click', launch3D);
-    el('btn-facet-3d-direct')?.addEventListener('click', launch3D);
-    el('btn-facet-pin-exact')?.addEventListener('click', () => {
-      unlockBuildTabs(activeRec.id);
-      const wasEmpty = state.pinnedRunIds.length === 0;
-      togglePinRun(activeRec.id);
-      if (wasEmpty && state.pinnedRunIds.length > 0) {
-        el('compare-section-card')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-      }
-    });
-    el('btn-jump-compare')?.addEventListener('click', () => {
-      el('compare-section-card')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    });
-    el('btn-facet-inspect-exact')?.addEventListener('click', () => {
-      unlockBuildTabs(activeRec.id);
-      selectResultRun(activeRec.id);
-      switchTab('results');
-    });
-    el('btn-facet-wb-exact')?.addEventListener('click', () => {
-      unlockBuildTabs(activeRec.id);
-      switchTab('stability');
-    });
-  } else if (evalState.uniqueCompatibleBuilds.length > 0) {
-    const totalMatches = evalState.uniqueCompatibleBuilds.length;
-    matchBanner.innerHTML = `
-      <div class="facet-match-banner subset">
-        <div style="width:100%;">
-          <div class="facet-match-title">Partial Selection — Matches ${totalMatches} Tested Build${totalMatches === 1 ? '' : 's'}</div>
-          <div class="hint" style="margin-top:2px;">${totalMatches > 4 ? 'Keep clicking highlighted options below to narrow down, or pick one of the closest matches:' : 'Click a matching configuration below to load it, or keep clicking highlighted options:'}</div>
-          <div class="facet-subset-list">
-            ${evalState.uniqueCompatibleBuilds.slice(0, 4).map(rec => `
-              <button type="button" class="facet-subset-btn" data-select-build="${rec.id}">
-                ${rec.title} · ${rec.run.metrics?.drag_n?.toFixed(0) ?? '—'} N (${rec.presetShort}) →
-              </button>
-            `).join('')}
+
+    const maxVisible = state.facetShowAllMatches ? sortedMatches.length : 30;
+    const shown = sortedMatches.slice(0, maxVisible);
+    const hiddenCnt = sortedMatches.length - shown.length;
+
+    const cardsHtml = shown.map(rec => {
+      const m = rec.run.metrics || {};
+      const pi = presetInfo(rec.preset);
+      const isExact = exactIdSet.has(rec.id);
+      const { estMpg } = computeAeroMpgDelta(rec.run, state.allPartsById);
+      const estMpgTxt = estMpg != null ? `<span>Est. <strong>${estMpg.toFixed(1)} MPG</strong></span>` : '';
+      const isYawed = Math.abs(rec.yawDeg) >= 0.5;
+      const yawTxt = isYawed ? `${rec.yawDeg > 0 ? '+' : ''}${rec.yawDeg}°` : '0°';
+      const windBadge = `<span class="badge${isYawed ? ' badge-warn' : ''}">${rec.speedMph} mph · ${yawTxt}</span>`;
+
+      return `
+        <div class="selected-run-item${isExact ? ' is-exact' : ''}">
+          <div class="selected-run-badges">
+            ${isExact ? '<span class="badge badge-cyan">EXACT</span>' : ''}
+            <span class="badge">${rec.vehicleLabel}</span>
+            <span class="tier-badge ${pi.cls}">${pi.short}</span>
+            ${windBadge}
           </div>
+          <div class="selected-run-title">${rec.title}</div>
+          <div class="selected-run-stats">
+            <span>Drag <strong>${m.drag_n != null ? `${m.drag_n.toFixed(1)} N` : '—'}</strong></span>
+            ${estMpgTxt}
+            <span>Cd <strong>${m.cd != null ? m.cd.toFixed(3) : '—'}</strong></span>
+            ${m.cell_count ? `<span>${(m.cell_count / 1e6).toFixed(1)}M cells</span>` : ''}
+          </div>
+          <button type="button" class="btn-select-run" data-go-run="${rec.id}">Select This →</button>
+        </div>
+      `;
+    }).join('');
+
+    matchBanner.innerHTML = `
+      <div class="selected-panel-card">
+        <div class="selected-panel-head">
+          <h3>Matching Runs</h3>
+          <span class="badge badge-cyan">${sortedMatches.length} Run${sortedMatches.length === 1 ? '' : 's'}</span>
+        </div>
+        <div class="hint" style="margin-top:-4px;">Click <strong>Select This →</strong> on any run to open its slices, 3D streamers &amp; W&amp;B</div>
+        <div class="selected-run-list">
+          ${cardsHtml}
+          ${hiddenCnt > 0 ? `<button type="button" class="btn-secondary" id="btn-show-all-matches">Show all ${sortedMatches.length} matching runs (+${hiddenCnt} more)</button>` : ''}
         </div>
       </div>
     `;
-    matchBanner.querySelectorAll('[data-select-build]').forEach(btn => {
-      btn.addEventListener('click', () => {
-        const rec = index.records.find(r => r.id === btn.dataset.selectBuild);
-        if (!rec) return;
-        state.facetStance = rec.stanceKey === 'stock' ? null : rec.stanceKey;
-        state.facetPartIds = new Set(rec.modIds);
-        state.facetSelectedRunId = rec.id;
-        renderFacetConfigurator();
-      });
+
+    matchBanner.querySelectorAll('[data-go-run]').forEach(btn => {
+      btn.addEventListener('click', () => openRunInSlices(btn.dataset.goRun));
+    });
+    el('btn-show-all-matches')?.addEventListener('click', () => {
+      state.facetShowAllMatches = true;
+      renderFacetConfigurator();
     });
   } else {
-    matchBanner.innerHTML = `<div class="facet-match-banner subset"><div class="facet-match-title">No runs match this Mesh Tier + Speed + Crosswind filter. Switch to "All Speeds / All Yaw" or click Reset to Stock.</div></div>`;
+    matchBanner.innerHTML = `
+      <div class="selected-panel-card is-empty">
+        <div class="selected-panel-head">
+          <h3>Matching Runs</h3>
+          <span class="badge badge-warn">0 Runs</span>
+        </div>
+        <div class="selected-empty-body">
+          <div style="font-weight:700;color:#fbbf24;">No runs match this exact filter combination.</div>
+          <div class="hint">Try switching Mesh Tier / Speed / Yaw to All, or click Clear Selection.</div>
+        </div>
+      </div>
+    `;
   }
 
-  // 6 Grouped Column Boxes
+  // Grouped Column Boxes (🚗 Vehicle FIRST, then Stance + 5 Accessory Categories!)
   grid.innerHTML = evalState.columns.map(col => `
     <div class="facet-col">
       <div class="facet-col-head">
@@ -787,7 +747,7 @@ function renderFacetConfigurator() {
             data-facet-id="${opt.id}"
             title="${opt.fullName}${opt.available ? ` (${opt.runCount} compatible run${opt.runCount === 1 ? '' : 's'})` : ' — not tested with current selection'}"
             ${!opt.available ? 'disabled' : ''}>
-            <span>${opt.label}</span>
+            <span>${opt.label}${opt.showVehicleTag ? `<span class="facet-opt-veh-tag">${opt.vehicleTag}</span>` : ''}</span>
             <span class="facet-opt-cnt">${opt.available ? opt.runCount : '—'}</span>
           </button>
         `).join('')}
@@ -799,256 +759,18 @@ function renderFacetConfigurator() {
     btn.addEventListener('click', () => {
       const kind = btn.dataset.facetKind;
       const id = btn.dataset.facetId;
-      state.facetSelectedRunId = null;
-      if (kind === 'stance') {
+      state.facetShowAllMatches = false;
+      if (kind === 'vehicle') {
+        state.facetVehicle = (state.facetVehicle === id) ? null : id;
+      } else if (kind === 'stance') {
         state.facetStance = (state.facetStance === id) ? null : id;
       } else {
         if (state.facetPartIds.has(id)) state.facetPartIds.delete(id);
         else state.facetPartIds.add(id);
       }
-      unlockBuildTabs();
+      updateFacetConfiguredFlag();
       renderFacetConfigurator();
     });
-  });
-}
-
-async function renderPinTrayAndCompare() {
-  const secCard = el('compare-section-card');
-  const tray = el('pin-tray');
-  const cntBadge = el('pin-count-badge');
-  state.pinnedRunIds = state.pinnedRunIds.filter(id => state.runsById.has(id));
-  if (cntBadge) cntBadge.textContent = `${state.pinnedRunIds.length} Build${state.pinnedRunIds.length === 1 ? '' : 's'}`;
-
-  // Hide the ENTIRE comparison section until the user explicitly adds 1+ builds!
-  if (!state.pinnedRunIds.length) {
-    if (secCard) secCard.classList.add('hidden');
-    return;
-  }
-  if (secCard) secCard.classList.remove('hidden');
-
-  // Lazy-load detail.json for pinned builds in parallel (for part breakdown, slices & acoustics)
-  await Promise.all(state.pinnedRunIds.map(id => ensureRunDetail(id)));
-
-  // Always compute ΔDrag & Est. MPG against each run's tier-matched 70 mph 0° Stock Base Truck (no giant dropdown!)
-  const stockByTier = new Map();
-  for (const r of state.runs) {
-    const mods = (r.part_ids || []).filter(id => state.partsById.get(id)?.role !== 'base' && id !== '2dba0a5255');
-    const spd = parseFloat(r.config?.speed_mph ?? 70) || 70;
-    const yaw = parseFloat(r.config?.yaw_deg ?? 0) || 0;
-    if (mods.length === 0 && stanceKeyFromConfig(r.config) === 'stock' && r.metrics?.drag_n != null && Math.abs(yaw) < 0.5 && Math.abs(spd - 70) < 1) {
-      if (!stockByTier.has(r.preset)) stockByTier.set(r.preset, r);
-    }
-  }
-  const primaryStock = stockByTier.get('eng_aero') || stockByTier.get('quick_aero') || state.runs[0];
-  const refMpg = parseFloat(el('multi-ref-mpg')?.value || '21.0');
-  const refGal100 = 100.0 / refMpg;
-
-  tray.innerHTML = state.pinnedRunIds.map(id => {
-    const r = state.runsById.get(id);
-    const pi = presetInfo(r.preset);
-    const yaw = parseFloat(r.config?.yaw_deg || 0) || 0;
-    const spd = Math.round(parseFloat(r.config?.speed_mph || 70) || 70);
-    const windBadge = (Math.abs(yaw) >= 0.5 || spd !== 70)
-      ? `<span class="badge badge-warn" style="padding:1px 5px;font-size:9.5px;">${spd !== 70 ? `${spd}mph ` : ''}${Math.abs(yaw) >= 0.5 ? `Yaw ${yaw > 0 ? '+' : ''}${yaw.toFixed(0)}°` : '0°'}</span>`
-      : '';
-    const isStock = (r.part_ids || []).filter(pid => state.partsById.get(pid)?.role !== 'base' && pid !== '2dba0a5255').length === 0 && stanceKeyFromConfig(r.config) === 'stock' && Math.abs(yaw) < 0.5 && spd === 70;
-    return `
-      <span class="pin-chip${isStock ? ' is-ref' : ''}">
-        ${isStock ? '<span class="badge badge-cyan" style="padding:1px 5px;font-size:9.5px;">STOCK</span>' : ''}
-        <span>${canonicalBuildTitle(r, state.partsById)}</span>
-        ${windBadge}
-        <span class="tier-badge ${pi.cls}">${pi.short}</span>
-        <button type="button" class="pin-chip-x" data-unpin="${id}" title="Remove from compare">×</button>
-      </span>
-    `;
-  }).join('');
-  tray.querySelectorAll('[data-unpin]').forEach(b => b.addEventListener('click', () => togglePinRun(b.dataset.unpin)));
-
-  const runs = state.pinnedRunIds.map(id => state.runsById.get(id)).filter(r => r && r.metrics?.cd != null);
-  const tableWrap = el('multi-table-wrap');
-  const chartsWrap = el('multi-charts-wrap');
-  if (chartsWrap) chartsWrap.classList.remove('hidden');
-
-  const sorted = [...runs].sort((a, b) => (a.metrics.drag_n || 0) - (b.metrics.drag_n || 0));
-  const rows = sorted.map(r => {
-    const m = r.metrics;
-    const tierRef = stockByTier.get(r.preset) || primaryStock;
-    const refM = tierRef?.metrics || m;
-    const yaw = parseFloat(r.config?.yaw_deg || 0) || 0;
-    const spd = Math.round(parseFloat(r.config?.speed_mph || 70) || 70);
-    const isCalmStock = (r.part_ids || []).filter(pid => state.partsById.get(pid)?.role !== 'base' && pid !== '2dba0a5255').length === 0 && stanceKeyFromConfig(r.config) === 'stock' && Math.abs(yaw) < 0.5 && spd === 70;
-    const dDrag = isCalmStock ? 0 : (m.drag_n - (refM.drag_n || m.drag_n));
-    const dPct = isCalmStock ? 0 : (refM.drag_n ? (100.0 * dDrag / refM.drag_n) : 0);
-    const dHp = isCalmStock ? 0 : (m.aero_power_hp - (refM.aero_power_hp || m.aero_power_hp));
-    const dGal = isCalmStock ? 0 : ((m.aero_gal_per_100mi || 0) - (refM.aero_gal_per_100mi || 0));
-    const estMpg = 100.0 / Math.max(0.5, refGal100 + dGal);
-    const dMpg = estMpg - refMpg;
-    const ac = m.acoustics || {};
-    const noiseNum = ac.available ? ac.max_oaspl_dba : ac.broadband_roof_peak_db;
-    const noiseLabel = ac.available ? `${ac.max_oaspl_dba} dBA` : (ac.broadband_roof_peak_db != null ? `${ac.broadband_roof_peak_db} dB (BB)` : '—');
-    const whistleTxt = ac.top_whistle ? `${ac.top_whistle.frequency_hz} Hz` : '—';
-    const windSuffix = (Math.abs(yaw) >= 0.5 || spd !== 70)
-      ? ` · ${spd !== 70 ? `${spd} mph ` : ''}${Math.abs(yaw) >= 0.5 ? `Yaw ${yaw > 0 ? '+' : ''}${yaw.toFixed(0)}°` : '0°'}`
-      : '';
-    return { run: r, isStock: isCalmStock, label: canonicalBuildTitle(r, state.partsById) + windSuffix, pInfo: presetInfo(r.preset), m, dDrag, dPct, dHp, estMpg, dMpg, noiseNum, noiseLabel, whistleTxt };
-  });
-  const refRun = primaryStock;
-
-  const fmtSign = (v, d = 1) => `${v > 0 ? '+' : ''}${v.toFixed(d)}`;
-  tableWrap.innerHTML = `
-    <table class="data-table">
-      <thead>
-        <tr>
-          <th>Rank / Build</th>
-          <th>Tier</th>
-          <th>Cd</th>
-          <th>CdA [m²]</th>
-          <th>Drag [N]</th>
-          <th>ΔDrag vs Ref</th>
-          <th>Power [HP]</th>
-          <th>Est. Hwy MPG</th>
-          <th>Wind Noise</th>
-          <th>Top Whistle</th>
-          <th></th>
-        </tr>
-      </thead>
-      <tbody>
-        ${rows.map((x, idx) => `
-          <tr>
-            <td><strong>#${idx + 1} ${x.label}</strong>${x.run.id === refRun.id ? ' <span class="badge badge-cyan">REF</span>' : ''}</td>
-            <td><span class="tier-badge ${x.pInfo.cls}">${x.pInfo.short}</span></td>
-            <td>${x.m.cd.toFixed(4)}</td>
-            <td>${x.m.cda_m2.toFixed(3)}</td>
-            <td><strong>${x.m.drag_n.toFixed(1)}</strong></td>
-            <td class="${x.dDrag <= 0 ? 'kpi-good' : 'kpi-bad'}">${fmtSign(x.dDrag, 1)} N (${fmtSign(x.dPct, 1)}%)</td>
-            <td>${x.m.aero_power_hp.toFixed(1)} (${fmtSign(x.dHp, 1)})</td>
-            <td class="${x.dMpg >= 0 ? 'kpi-good' : 'kpi-bad'}"><strong>${x.estMpg.toFixed(2)}</strong> (${fmtSign(x.dMpg, 2)})</td>
-            <td>${x.noiseLabel}</td>
-            <td>${x.whistleTxt}</td>
-            <td><button type="button" class="btn-xs btn-tbl-inspect" data-rid="${x.run.id}">3D →</button></td>
-          </tr>
-        `).join('')}
-      </tbody>
-    </table>
-  `;
-  tableWrap.querySelectorAll('.btn-tbl-inspect').forEach(btn => {
-    btn.addEventListener('click', () => {
-      unlockBuildTabs(btn.dataset.rid);
-      selectResultRun(btn.dataset.rid);
-      switchTab('results');
-    });
-  });
-
-  const chartNames = rows.map(x => `${x.label} [${x.pInfo.short}]`);
-  Plotly.react('multi-drag-chart', [{
-    type: 'bar',
-    orientation: 'h',
-    y: chartNames.slice().reverse(),
-    x: rows.map(x => x.m.drag_n).reverse(),
-    text: rows.map(x => `${x.m.drag_n.toFixed(0)} N · ${x.estMpg.toFixed(1)} MPG`).reverse(),
-    textposition: 'auto',
-    marker: { color: rows.map(x => x.run.id === refRun.id ? '#38bdf8' : (x.dDrag <= 0 ? '#22c55e' : '#f59e0b')).reverse() },
-  }], {
-    title: { text: 'Total Aero Drag Across Pinned Builds (Lower = Better)', font: { size: 12, color: '#e2e8f0' } },
-    paper_bgcolor: '#131926', plot_bgcolor: '#0d1117',
-    font: { color: '#cbd5e1', size: 11 },
-    margin: { l: 235, r: 20, t: 36, b: 40 },
-    xaxis: { title: 'Total Drag Force [N]', gridcolor: '#1e293b' },
-  }, { displayModeBar: false, responsive: true });
-
-  const noiseRows = rows.filter(x => x.noiseNum != null);
-  if (noiseRows.length) {
-    Plotly.react('multi-pareto-chart', [{
-      type: 'scatter',
-      mode: 'markers+text',
-      x: noiseRows.map(x => x.m.drag_n),
-      y: noiseRows.map(x => x.noiseNum),
-      text: noiseRows.map((x, i) => `#${i + 1} ${x.label.slice(0, 24)}`),
-      textposition: 'top center',
-      marker: { size: 13, color: noiseRows.map(x => x.run.id === refRun.id ? '#38bdf8' : '#a78bfa'), line: { color: '#f8fafc', width: 1.5 } },
-    }], {
-      title: { text: 'Drag vs. Wind Noise Tradeoff (Bottom-Left = Best)', font: { size: 12, color: '#e2e8f0' } },
-      paper_bgcolor: '#131926', plot_bgcolor: '#0d1117',
-      font: { color: '#cbd5e1', size: 11 },
-      margin: { l: 60, r: 20, t: 36, b: 42 },
-      xaxis: { title: 'Total Drag Force [N]', gridcolor: '#1e293b' },
-      yaxis: { title: 'Wind Noise [dBA or Broadband dB]', gridcolor: '#1e293b' },
-    }, { displayModeBar: false, responsive: true });
-  } else {
-    el('multi-pareto-chart').innerHTML = '<div class="empty-state">Noise tradeoff populates for runs with acoustic data.</div>';
-  }
-
-  const partNames = Array.from(new Set(rows.flatMap(x => (x.m.part_breakdown || []).map(p => p.name))));
-  if (partNames.length) {
-    const stackTraces = partNames.map(pname => ({
-      type: 'bar',
-      name: shortPartName(pname),
-      x: chartNames,
-      y: rows.map(x => (x.m.part_breakdown || []).find(p => p.name === pname)?.drag_n || 0),
-    }));
-    Plotly.react('multi-parts-chart', stackTraces, {
-      title: { text: 'Per-Component Drag Breakdown [N]', font: { size: 12, color: '#e2e8f0' } },
-      barmode: 'stack',
-      paper_bgcolor: '#131926', plot_bgcolor: '#0d1117',
-      font: { color: '#cbd5e1', size: 10.5 },
-      margin: { l: 55, r: 15, t: 36, b: 85 },
-      yaxis: { title: 'Drag [N]', gridcolor: '#1e293b' },
-      legend: { orientation: 'h', y: -0.35 },
-    }, { displayModeBar: false, responsive: true });
-  }
-
-  const acRuns = rows.filter(x => x.m.acoustics?.available && x.m.acoustics.probes?.length);
-  if (acRuns.length) {
-    const fftTraces = acRuns.map(x => {
-      const pr = x.m.acoustics.probes.find(p => p.name === 'roof_mid_rack') || x.m.acoustics.probes[0];
-      return { x: pr.freqs_hz, y: pr.spl_dba, name: `${x.label} (${pr.oaspl_dba} dBA)`, mode: 'lines' };
-    });
-    Plotly.react('multi-acoustics-chart', fftTraces, {
-      title: { text: 'Wind Noise FFT Spectrum Overlay (ULTIMATE Runs)', font: { size: 12, color: '#e2e8f0' } },
-      paper_bgcolor: '#131926', plot_bgcolor: '#0d1117',
-      font: { color: '#cbd5e1', size: 11 },
-      margin: { l: 55, r: 15, t: 36, b: 42 },
-      xaxis: { title: 'Frequency [Hz]', type: 'log', gridcolor: '#1e293b' },
-      yaxis: { title: 'SPL [dBA]', gridcolor: '#1e293b' },
-      legend: { orientation: 'h', y: -0.28 },
-    }, { displayModeBar: false, responsive: true });
-  } else {
-    el('multi-acoustics-chart').innerHTML = '<div class="empty-state">Pin 1+ ULTIMATE runs to overlay transient aeroacoustic FFT spectra here.</div>';
-  }
-
-  // 5. Side-by-Side Flow & Noise Slices across pinned builds (shown automatically when 2+ builds pinned)
-  renderPinnedSlicesCompare(rows);
-}
-
-function renderPinnedSlicesCompare(rows) {
-  const card = el('multi-slices-card');
-  const grid = el('multi-slices-grid');
-  if (!card || !grid) return;
-  if (!rows || rows.length < 2) {
-    card.classList.add('hidden');
-    grid.innerHTML = '';
-    return;
-  }
-  card.classList.remove('hidden');
-  const sliceKey = el('multi-slice-type')?.value || 'y3_centerline_u_mag';
-  const sliceTitle = el('multi-slice-type')?.selectedOptions?.[0]?.textContent || sliceKey;
-  const lbItems = [];
-  grid.innerHTML = rows.map((x, idx) => {
-    const src = x.run.slices?.[sliceKey];
-    if (!src) return '';
-    const lbIdx = lbItems.push({ url: src, caption: `#${idx + 1} ${x.label} [${x.pInfo.short}] — ${sliceTitle} (${x.m.drag_n.toFixed(1)} N)` }) - 1;
-    return `
-      <div class="multi-slice-tile" data-lb-idx="${lbIdx}">
-        <img src="${src}" loading="lazy" alt="${x.label} ${sliceTitle}" />
-        <div class="multi-slice-cap">
-          <strong>#${idx + 1} ${x.label}</strong>
-          <span>${x.m.drag_n.toFixed(1)} N</span>
-        </div>
-      </div>
-    `;
-  }).join('');
-  grid.querySelectorAll('.multi-slice-tile').forEach(tile => {
-    tile.addEventListener('click', () => openGalleryLightbox(lbItems, parseInt(tile.dataset.lbIdx, 10)));
   });
 }
 
@@ -1065,25 +787,29 @@ function renderWinnersTab() {
 
   // Map each simulation preset tier to its own matching Stock Base Truck (70 mph, 0° calm) so ΔDrag & ΔMPG are always apples-to-apples!
   const validRecords = idx.records.filter(r => r.run.metrics?.drag_n != null && Math.abs(r.yawDeg) < 0.5 && r.speedMph === 70);
-  const stockByPreset = new Map();
-  for (const r of validRecords) {
-    if (r.modIds.length === 0 && r.stanceKey === 'stock') {
-      stockByPreset.set(r.preset, r);
-    }
+  const vid = state.activeVehicleId;
+  const primaryStockRun = findStockBaselineForVehicle(vid, 'eng_aero', state.runs, state.partsById)
+    || findStockBaselineForVehicle(vid, 'quick_aero', state.runs, state.partsById);
+  const primaryStock = primaryStockRun ? validRecords.find(r => r.id === primaryStockRun.id) : null;
+  if (!primaryStock) {
+    const vehShort = activeVehicleSpec().short_name || activeVehicleSpec().name;
+    kpiHost.innerHTML = `<div class="kpi"><div class="kpi-label">${vehShort} Baseline</div><div class="kpi-val" style="font-size:16px;">Baseline Solving…</div><div class="kpi-sub">70 mph 0° stock baseline run is currently solving in OpenFOAM — single-mod deltas will populate automatically once it finishes!</div></div>`;
+    chartHost.innerHTML = `<div class="empty-state">Waiting for 70 mph 0° Stock ${vehShort} baseline run to complete before ranking ΔDrag &amp; ΔMPG. Check the Mega Chart of Doom to view all completed ${vehShort} runs now!</div>`;
+    catGrid.innerHTML = '';
+    return;
   }
-  const primaryStock = stockByPreset.get('quick_aero') || stockByPreset.get('eng_aero') || validRecords[0];
-  if (!primaryStock) return;
 
   const calcDelta = (rec) => {
     const m = rec.run.metrics;
-    const tierBase = stockByPreset.get(rec.preset) || primaryStock;
-    const baseDrag = tierBase.run.metrics.drag_n;
-    const baseGal = tierBase.run.metrics.aero_gal_per_100mi || 0;
-    const dDrag = m.drag_n - baseDrag;
+    const tierBaseRun = findStockBaselineForVehicle(vid, rec.preset, state.runs, state.partsById) || primaryStock.run;
+    const baseDrag = tierBaseRun.metrics.drag_n;
+    const baseGal = tierBaseRun.metrics.aero_gal_per_100mi || 0;
+    const isSelf = tierBaseRun.id === rec.id;
+    const dDrag = isSelf ? 0 : (m.drag_n - baseDrag);
     const dPct = baseDrag ? (100.0 * dDrag / baseDrag) : 0;
-    const estMpg = 100.0 / Math.max(0.5, refGal100 + ((m.aero_gal_per_100mi || 0) - baseGal));
+    const estMpg = isSelf ? refMpg : (100.0 / Math.max(1.5, refGal100 + ((m.aero_gal_per_100mi || 0) - baseGal)));
     const dMpg = estMpg - refMpg;
-    return { rec, m, dDrag, dPct, estMpg, dMpg, tierBase };
+    return { rec, m, dDrag, dPct, estMpg, dMpg, tierBase: tierBaseRun };
   };
 
   // Pick one best screening run per unique buildKey across quick_aero / eng_aero (prefer eng_aero if both exist)
@@ -1095,22 +821,26 @@ function renderWinnersTab() {
   }
   const screenRecords = Array.from(screenByBuild.values());
 
+  // Helper: non-factory-air-dam mods (on Tacoma, OEM Front Chin Air Dam is stock equipment!)
+  const nonDamIds = (r) => r.modIds.filter(id => !isFactoryAirDamPart(state.partsById.get(id)));
+
   // All 1-mod solo runs (plus stock + lift/tire stance runs), sorted by ΔDrag vs matching tier Stock Base Truck!
   const soloEntries = screenRecords
-    .filter(r => (r.modIds.length === 1 && r.stanceKey === 'stock') || r.modIds.length === 0)
+    .filter(r => (nonDamIds(r).length === 1 && r.stanceKey === 'stock') || nonDamIds(r).length === 0)
     .map(calcDelta)
     .sort((a, b) => a.dDrag - b.dDrag);
 
-  const stockEntry = soloEntries.find(x => x.rec.modIds.length === 0 && x.rec.stanceKey === 'stock') || calcDelta(primaryStock);
-  const nonStockSolo = soloEntries.filter(x => !(x.rec.modIds.length === 0 && x.rec.stanceKey === 'stock'));
+  const stockEntry = soloEntries.find(x => x.rec.id === primaryStock.id) || calcDelta(primaryStock);
+  const nonStockSolo = soloEntries.filter(x => x.rec.id !== primaryStock.id);
   const bestMod = nonStockSolo[0];
   const worstMod = nonStockSolo[nonStockSolo.length - 1];
   const beatStockCount = nonStockSolo.filter(x => x.dDrag < 0).length;
   const fmtS = (v, d = 1) => `${v > 0 ? '+' : ''}${v.toFixed(d)}`;
 
+  const vehShort = activeVehicleSpec().short_name || activeVehicleSpec().name;
   kpiHost.innerHTML = [
     ['Best Single Mod (Lowest Drag)', bestMod ? bestMod.rec.title : '—', bestMod ? `${fmtS(bestMod.dDrag, 1)} N (${fmtS(bestMod.dPct, 1)}%) · ${bestMod.estMpg.toFixed(2)} MPG` : '', 'kpi-good'],
-    ['Stock Base Ridgeline (70 mph)', `${primaryStock.run.metrics.drag_n.toFixed(1)} N`, `Matched to each run's mesh tier · Ref ${refMpg.toFixed(1)} MPG`, ''],
+    [`Stock ${vehShort} (70 mph)`, `${primaryStock.run.metrics.drag_n.toFixed(1)} N`, `Matched to each run's mesh tier · Ref ${refMpg.toFixed(1)} MPG`, ''],
     ['Mods That Beat Stock Drag', `${beatStockCount} of ${nonStockSolo.length}`, 'Single mods that actually cut highway drag', 'kpi-good'],
     ['Biggest Single-Mod Drag Hit', worstMod ? worstMod.rec.title : '—', worstMod ? `${fmtS(worstMod.dDrag, 1)} N (${fmtS(worstMod.dPct, 1)}%) · ${worstMod.estMpg.toFixed(2)} MPG` : '', 'kpi-bad'],
   ].map(([l, v, sub, cls]) => `<div class="kpi"><div class="kpi-label">${l}</div><div class="kpi-val ${cls}" style="font-size:17px;">${v}</div><div class="kpi-sub">${sub}</div></div>`).join('');
@@ -1123,13 +853,13 @@ function renderWinnersTab() {
     orientation: 'h',
     y: soloEntries.map(x => x.rec.title).reverse(),
     x: soloEntries.map(x => x.dDrag).reverse(),
-    text: soloEntries.map(x => (x.rec.modIds.length === 0 && x.rec.stanceKey === 'stock') ? `STOCK BASELINE (0.0 N)` : `${fmtS(x.dDrag, 1)} N (${fmtS(x.dPct, 1)}%) · ${x.estMpg.toFixed(1)} MPG`).reverse(),
+    text: soloEntries.map(x => (x.rec.id === primaryStock.id) ? `STOCK BASELINE (0.0 N)` : `${fmtS(x.dDrag, 1)} N (${fmtS(x.dPct, 1)}%) · ${x.estMpg.toFixed(1)} MPG`).reverse(),
     textposition: 'outside',
     marker: {
-      color: soloEntries.map(x => (x.rec.modIds.length === 0 && x.rec.stanceKey === 'stock') ? '#38bdf8' : (x.dDrag <= 0 ? '#22c55e' : (x.dPct < 6 ? '#f59e0b' : '#f43f5e'))).reverse(),
+      color: soloEntries.map(x => (x.rec.id === primaryStock.id) ? '#38bdf8' : (x.dDrag <= 0 ? '#22c55e' : (x.dPct < 6 ? '#f59e0b' : '#f43f5e'))).reverse(),
     },
   }], {
-    title: { text: 'Drag Change vs. Stock Ridgeline — All Single-Mod & Stance Tests (Left / Green = Better Aero)', font: { size: 12.5, color: '#e2e8f0' } },
+    title: { text: `Drag Change vs. Stock ${vehShort} — All Single-Mod & Stance Tests (Left / Green = Better Aero)`, font: { size: 12.5, color: '#e2e8f0' } },
     paper_bgcolor: '#131926', plot_bgcolor: '#0d1117',
     font: { color: '#cbd5e1', size: 11 },
     margin: { l: 255, r: 145, t: 38, b: 42 },
@@ -1144,17 +874,17 @@ function renderWinnersTab() {
     if (!grp) continue;
     let items = [];
     if (catId === 'stance') {
-      items = screenRecords.filter(r => r.modIds.length === 0).map(calcDelta);
+      items = screenRecords.filter(r => nonDamIds(r).length === 0).map(calcDelta);
     } else if (catId === 'cargo_tents') {
       // Include solo roof cargo + 2-part rack+RTT combos so every tent/box is represented!
       const bucketIds = new Set(idx.groupBuckets.get('cargo_tents').map(o => o.id));
       items = screenRecords
-        .filter(r => r.stanceKey === 'stock' && r.modIds.length <= 2 && r.modIds.some(id => bucketIds.has(id)))
+        .filter(r => r.stanceKey === 'stock' && nonDamIds(r).length <= 2 && nonDamIds(r).some(id => bucketIds.has(id)))
         .map(calcDelta);
     } else {
       const bucketIds = new Set(idx.groupBuckets.get(catId).map(o => o.id));
       items = screenRecords
-        .filter(r => r.stanceKey === 'stock' && r.modIds.length === 1 && bucketIds.has(r.modIds[0]))
+        .filter(r => r.stanceKey === 'stock' && nonDamIds(r).length === 1 && bucketIds.has(nonDamIds(r)[0]))
         .map(calcDelta);
     }
     if (!items.length) continue;
@@ -1166,14 +896,14 @@ function renderWinnersTab() {
       <div class="winner-card">
         <div class="winner-card-head">
           <h4>${grp.icon} ${grp.label}</h4>
-          <button type="button" class="btn-xs btn-cat-send" data-cat-runs="${catRunIds.join(',')}">Compare Category in Tab 1 →</button>
+          <button type="button" class="btn-xs btn-cat-mega" data-cat-vid="${state.activeVehicleId}">View in Mega Chart →</button>
         </div>
         <div class="winner-callout">
           <div>
             <div class="winner-callout-name">🏆 Lowest Drag: ${winner.rec.title}</div>
             <div class="winner-callout-meta">${winner.m.drag_n.toFixed(1)} N (${fmtS(winner.dDrag, 1)} N / ${fmtS(winner.dPct, 1)}% vs stock) · Est. ${winner.estMpg.toFixed(2)} MPG</div>
           </div>
-          <button type="button" class="btn-xs btn-win-3d" data-rid="${winner.rec.id}">3D →</button>
+          <button type="button" class="btn-xs btn-win-3d" data-rid="${winner.rec.id}">Select This →</button>
         </div>
         <table class="winner-table">
           <thead><tr><th>Tested Option</th><th>Drag [N]</th><th>Δ vs Stock</th><th>Est. MPG</th><th></th></tr></thead>
@@ -1184,7 +914,7 @@ function renderWinnersTab() {
                 <td><strong>${x.m.drag_n.toFixed(1)}</strong></td>
                 <td class="${x.dDrag <= 0 ? 'kpi-good' : 'kpi-bad'}">${fmtS(x.dDrag, 1)} N (${fmtS(x.dPct, 1)}%)</td>
                 <td class="${x.dMpg >= 0 ? 'kpi-good' : 'kpi-bad'}">${x.estMpg.toFixed(2)}</td>
-                <td><button type="button" class="btn-xs btn-win-3d" data-rid="${x.rec.id}">3D</button></td>
+                <td><button type="button" class="btn-xs btn-win-3d" data-rid="${x.rec.id}">Select →</button></td>
               </tr>
             `).join('')}
           </tbody>
@@ -1195,154 +925,63 @@ function renderWinnersTab() {
   catGrid.innerHTML = cardsHtml.join('');
 
   catGrid.querySelectorAll('.btn-win-3d').forEach(btn => {
-    btn.addEventListener('click', () => {
-      unlockBuildTabs(btn.dataset.rid);
-      selectResultRun(btn.dataset.rid);
-      switchTab('results');
-    });
+    btn.addEventListener('click', () => openRunInSlices(btn.dataset.rid));
   });
-  catGrid.querySelectorAll('.btn-cat-send').forEach(btn => {
+  catGrid.querySelectorAll('.btn-cat-mega').forEach(btn => {
     btn.addEventListener('click', () => {
-      state.pinnedRunIds = btn.dataset.catRuns.split(',').filter(Boolean);
-      if (state.pinnedRunIds.length) unlockBuildTabs(state.pinnedRunIds[0]);
-      renderFacetConfigurator();
-      renderPinTrayAndCompare();
-      switchTab('compare');
+      state.mega.vehicle = btn.dataset.catVid || 'all';
+      switchTab('megachart');
     });
   });
 }
 
-// ---------- Pairwise A vs B Compare ----------
-function runPairwiseCompare() {
-  const baseRun = state.runsById.get(el('cmp-base')?.value);
-  const modRun = state.runsById.get(el('cmp-mod')?.value);
-  if (!baseRun || !modRun) return;
-
-  const mb = baseRun.metrics || {};
-  const mm = modRun.metrics || {};
-  const refMpg = parseFloat(el('cmp-mpg')?.value || '21.0');
-  const dDrag = (mm.drag_n || 0) - (mb.drag_n || 0);
-  const dPct = mb.drag_n ? (100.0 * dDrag / mb.drag_n) : 0;
-  const dCd = (mm.cd || 0) - (mb.cd || 0);
-  const dHp = (mm.aero_power_hp || 0) - (mb.aero_power_hp || 0);
-  const dGal = (mm.aero_gal_per_100mi || 0) - (mb.aero_gal_per_100mi || 0);
-  const estMpg = 100.0 / Math.max(0.5, (100.0 / refMpg) + dGal);
-  const dMpg = estMpg - refMpg;
-
-  el('cmp-output').classList.remove('hidden');
-  const sgn = (v, d = 1) => `${v > 0 ? '+' : ''}${v.toFixed(d)}`;
-  el('cmp-kpis').innerHTML = [
-    ['Δ Drag Force', `${sgn(dDrag, 1)} N`, `${sgn(dPct, 1)}% (${mb.drag_n?.toFixed(1)} → ${mm.drag_n?.toFixed(1)} N)`, dDrag <= 0 ? 'kpi-good' : 'kpi-bad'],
-    ['Δ Drag Coeff Cd', sgn(dCd, 4), `${mb.cd?.toFixed(4)} → ${mm.cd?.toFixed(4)}`, dCd <= 0 ? 'kpi-good' : 'kpi-bad'],
-    ['Δ Aero Power', `${sgn(dHp, 2)} HP`, `${mb.aero_power_hp?.toFixed(1)} → ${mm.aero_power_hp?.toFixed(1)} HP`, dHp <= 0 ? 'kpi-good' : 'kpi-bad'],
-    ['Est. Highway MPG', `${estMpg.toFixed(2)} MPG`, `${sgn(dMpg, 2)} MPG vs ${refMpg.toFixed(1)} baseline`, dMpg >= 0 ? 'kpi-good' : 'kpi-bad'],
-  ].map(([l, v, sub, cls]) => `
-    <div class="kpi"><div class="kpi-label">${l}</div><div class="kpi-val ${cls}">${v}</div><div class="kpi-sub">${sub}</div></div>
-  `).join('');
-
-  const pNames = Array.from(new Set([
-    ...(mb.part_breakdown || []).map(p => p.name),
-    ...(mm.part_breakdown || []).map(p => p.name),
-  ]));
-  const baseLabel = canonicalBuildTitle(baseRun, state.partsById);
-  const modLabel = canonicalBuildTitle(modRun, state.partsById);
-  Plotly.react('cmp-parts-chart', [
-    { type: 'bar', name: `A: ${baseLabel}`, x: pNames.map(shortPartName), y: pNames.map(n => (mb.part_breakdown || []).find(p => p.name === n)?.drag_n || 0), marker: { color: '#38bdf8' } },
-    { type: 'bar', name: `B: ${modLabel}`, x: pNames.map(shortPartName), y: pNames.map(n => (mm.part_breakdown || []).find(p => p.name === n)?.drag_n || 0), marker: { color: '#f59e0b' } },
-  ], {
-    barmode: 'group', paper_bgcolor: '#131926', plot_bgcolor: '#0d1117', font: { color: '#cbd5e1', size: 11 },
-    margin: { l: 55, r: 15, t: 15, b: 85 }, yaxis: { title: 'Drag [N]', gridcolor: '#1e293b' }, legend: { orientation: 'h', y: 1.15 },
-  }, { displayModeBar: false, responsive: true });
-
-  const ab = mb.acoustics;
-  const am = mm.acoustics;
-  if (ab?.available && am?.available && ab.probes?.length && am.probes?.length) {
-    const pb = ab.probes.find(p => p.name === 'roof_mid_rack') || ab.probes[0];
-    const pm = am.probes.find(p => p.name === 'roof_mid_rack') || am.probes[0];
-    Plotly.react('cmp-acoustics-chart', [
-      { x: pb.freqs_hz, y: pb.spl_dba, name: `A: ${baseLabel} (${pb.oaspl_dba} dBA)`, mode: 'lines', line: { color: '#38bdf8' } },
-      { x: pm.freqs_hz, y: pm.spl_dba, name: `B: ${modLabel} (${pm.oaspl_dba} dBA)`, mode: 'lines', line: { color: '#f59e0b' } },
-    ], {
-      paper_bgcolor: '#131926', plot_bgcolor: '#0d1117', font: { color: '#cbd5e1', size: 11 },
-      margin: { l: 55, r: 15, t: 15, b: 42 }, xaxis: { title: 'Frequency [Hz]', type: 'log', gridcolor: '#1e293b' }, yaxis: { title: 'SPL [dBA]', gridcolor: '#1e293b' }, legend: { orientation: 'h', y: 1.15 },
-    }, { displayModeBar: false, responsive: true });
-  } else {
-    el('cmp-acoustics-chart').innerHTML = '<div class="empty-state">Select two ULTIMATE runs to overlay full transient acoustic FFT spectra.</div>';
-  }
-
-  const pairs = [
-    ['y3_centerline_u_mag', 'Centerline Velocity |U|'],
-    ['z1_roof_u_mag', 'Roof Plan Velocity |U|'],
-    ['y3_centerline_cp', 'Centerline Pressure Cp'],
-    ['y3_centerline_noise_db', 'Centerline Wind Noise dB'],
-  ];
-  const cmpGrid = el('cmp-renders');
-  const lbItems = [];
-  cmpGrid.innerHTML = pairs.map(([stem, title]) => {
-    const srcA = baseRun.slices?.[stem];
-    const srcB = modRun.slices?.[stem];
-    if (!srcA && !srcB) return '';
-    const idxA = srcA ? (lbItems.push({ url: srcA, caption: `A: ${baseLabel} — ${title}` }) - 1) : -1;
-    const idxB = srcB ? (lbItems.push({ url: srcB, caption: `B: ${modLabel} — ${title}` }) - 1) : -1;
-    return `
-      <div class="cmp-pair-card">
-        <div class="render-cap"><strong>${title}</strong></div>
-        <div class="cmp-pair-imgs">
-          ${srcA ? `<figure class="cmp-fig" data-lb-idx="${idxA}"><img src="${srcA}" loading="lazy" alt="${title} A" /><figcaption>A: ${baseLabel}</figcaption></figure>` : ''}
-          ${srcB ? `<figure class="cmp-fig" data-lb-idx="${idxB}"><img src="${srcB}" loading="lazy" alt="${title} B" /><figcaption>B: ${modLabel}</figcaption></figure>` : ''}
-        </div>
-      </div>
-    `;
-  }).join('');
-  cmpGrid.querySelectorAll('.cmp-fig').forEach(fig => {
-    fig.addEventListener('click', () => openGalleryLightbox(lbItems, parseInt(fig.dataset.lbIdx, 10)));
-  });
-}
-
-// ---------- Tab 3: Results, 6 Slice Boxes, Aeroacoustics (Zero Flat Run Lists!) ----------
-function renderQuickSwitchStrip(hostId, activeId, onPick) {
-  const host = el(hostId);
-  if (!host) return;
-  if (state.pinnedRunIds.length < 2) {
-    host.classList.add('hidden');
-    host.innerHTML = '';
-    return;
-  }
-  host.classList.remove('hidden');
-  host.innerHTML = '<span class="hint" style="align-self:center;margin-right:4px;">Your Compare List:</span>' +
-    state.pinnedRunIds.map(id => {
-      const r = state.runsById.get(id);
-      if (!r) return '';
-      const active = id === activeId;
-      return `<button type="button" class="btn-xs${active ? ' btn-primary' : ''}" data-qs-id="${id}">${canonicalBuildTitle(r, state.partsById)}</button>`;
-    }).join('');
-  host.querySelectorAll('[data-qs-id]').forEach(btn => {
-    btn.addEventListener('click', () => onPick(btn.dataset.qsId));
-  });
-}
-
+// ---------- Detail View: Slices, 3D Wind Tunnel & Aeroacoustics ----------
 async function selectResultRun(runId) {
   const run = await ensureRunDetail(runId);
   if (!run) return;
   state.activeRunId = runId;
+  state.wbRunId = runId;
 
   const m = run.metrics || {};
-  const title = canonicalBuildTitle(run, state.partsById);
+  const vid = run.vehicle_id || 'ridgeline_mk2';
+  const vspec = vehicleSpecFor(vid);
+  const title = canonicalBuildTitle(run, state.allPartsById);
   const pi = presetInfo(run.preset);
   const stKey = stanceKeyFromConfig(run.config);
 
-  if (el('res-active-title')) el('res-active-title').textContent = title;
-  renderQuickSwitchStrip('res-quick-switch', runId, (id) => selectResultRun(id));
+  if (el('res-active-title')) el('res-active-title').textContent = `${vspec.short_name || vspec.name} — ${title}`;
 
   // Meta badges
   const badges = [
+    `<span class="badge badge-cyan">${vspec.short_name || vspec.name}</span>`,
     `<span class="tier-badge ${pi.cls}">${pi.short}</span>`,
     `<span class="badge">${run.config?.speed_mph ?? 70} mph · Yaw ${run.config?.yaw_deg ?? 0}°</span>`,
   ];
-  if (stKey !== 'stock') badges.push(`<span class="badge badge-cyan">${stanceLabelFromKey(stKey, state.activeVehicleId)}</span>`);
+  if (stKey !== 'stock') badges.push(`<span class="badge badge-cyan">${stanceLabelFromKey(stKey, vid)}</span>`);
   if (m.cell_count) badges.push(`<span class="badge">${(m.cell_count / 1e6).toFixed(2)}M cells</span>`);
   if (m.rotating_wheels) badges.push(`<span class="badge badge-cyan">Spinning Wheels</span>`);
   el('res-meta-badges').innerHTML = badges.join('');
+
+  // Launch 3D Wind Tunnel & Smoke-Wand Streamers AT THE TOP!
+  const hero = el('res-3d-hero');
+  if (run.has_3d) {
+    const thumb = run.slices?.surface_cp || run.slices?.y3_centerline_u_mag || '';
+    hero.innerHTML = `
+      <div class="hero3d-top-banner" id="btn-launch-3d-hero">
+        <div class="hero3d-top-left">
+          ${thumb ? `<img class="hero3d-top-thumb" src="${thumb}" alt="3D Surface Cp Preview" />` : ''}
+          <div>
+            <div style="font-size:15px;font-weight:800;color:#f8fafc;">Interactive 3D Wind Tunnel &amp; Smoke-Wand Streamers</div>
+            <div class="hint" style="margin-top:2px;">Orbit, zoom, toggle Surface Cp / Drag Density / Velocity / Noise, 13 streamer rakes &amp; wake balloon — 100% live WebGL</div>
+          </div>
+        </div>
+        <button type="button" class="btn-primary lg" id="btn-open-3d-main">▶ Launch 3D Streamers</button>
+      </div>
+    `;
+    el('btn-launch-3d-hero')?.addEventListener('click', () => open3DViewer(run.id, `${vspec.short_name || vspec.name} — ${title}`));
+  } else {
+    hero.innerHTML = '';
+  }
 
   // Hero KPIs
   const ac = m.acoustics || {};
@@ -1362,32 +1001,6 @@ async function selectResultRun(runId) {
 
   // 6 Paired MRI Slice Boxes
   renderSliceBoxes(run);
-
-  // Full-Width Interactive 3D Hero Card
-  const hero = el('res-3d-hero');
-  if (run.has_3d) {
-    const thumb = run.slices?.surface_cp || run.slices?.y3_centerline_u_mag || '';
-    hero.innerHTML = `
-      <div class="hero3d-card" id="btn-launch-3d-hero">
-        <div class="hero3d-thumb-wrap">
-          ${thumb ? `<img src="${thumb}" alt="3D Surface Cp Preview" />` : ''}
-          <div class="hero3d-overlay">
-            <span class="hero3d-pill">▶ Launch Interactive 3D Wind Tunnel &amp; Smoke-Wand Streamers</span>
-          </div>
-        </div>
-        <div class="hero3d-meta">
-          <div>
-            <strong>Interactive 3D Truck, Flow Slices, Wake Balloon &amp; 13 Smoke-Wand Streamer Rakes</strong>
-            <div class="hint">Orbit, zoom, toggle Surface Cp / Drag Density / Velocity / Noise, 13 streamer sheets &amp; wake loss iso-surface — 100% live in WebGL.</div>
-          </div>
-          <button type="button" class="btn-primary lg" id="btn-open-3d-main">Open 3D Wind Tunnel ⟳</button>
-        </div>
-      </div>
-    `;
-    el('btn-launch-3d-hero')?.addEventListener('click', () => open3DViewer(run.id, title));
-  } else {
-    hero.innerHTML = '<div class="empty-state">3D surface data not available for this run.</div>';
-  }
 
   // Per-Component Drag Breakdown + Pressure vs Viscous
   const partsBr = m.part_breakdown || [];
@@ -1609,7 +1222,7 @@ function openSliceLightbox(runId, group, key, field) {
 
 function renderSliceLightbox() {
   const s = state.lbSlice;
-  const run = state.runsById.get(s.runId);
+  const run = state.allRunsById.get(s.runId);
   if (!run) return;
   const defs = SLICE_DEFS[s.group];
   if (!defs.some(d => d.key === s.key)) s.key = defs[0].key;
@@ -1630,7 +1243,7 @@ function renderSliceLightbox() {
   const url = run.slices?.[`${s.key}_${s.field}`] || '';
   el('lb-img').src = url;
   const def = defs.find(d => d.key === s.key);
-  el('lb-caption').textContent = `${canonicalBuildTitle(run, state.partsById)} — ${def?.label || s.key} · ${FIELD_META[s.field]?.label || s.field}`;
+  el('lb-caption').textContent = `${canonicalBuildTitle(run, state.allPartsById)} — ${def?.label || s.key} · ${FIELD_META[s.field]?.label || s.field}`;
 }
 
 function stepSliceLightbox(dir) {
@@ -1967,27 +1580,35 @@ function close3DViewer() {
   el('viewer3d-modal').classList.add('hidden');
 }
 
-// ---------- Tab 4: Client-Side Weight & Balance / Tip-Over (Zero Flat Run Lists!) ----------
+// ---------- Detail View: Client-Side Weight & Balance / Tip-Over ----------
 function refreshStabilityUI() {
-  const run = state.runsById.get(state.wbRunId || state.activeRunId) || state.runs[0];
+  const run = state.allRunsById.get(state.wbRunId || state.activeRunId) || state.allRuns[0];
   if (!run) return;
+  const vid = run.vehicle_id || 'ridgeline_mk2';
+  const vspec = vehicleSpecFor(vid);
+  const prevVid = el('wb-curb')?.dataset?.vid;
+  if (el('wb-curb') && prevVid !== vid && vspec.curb_weight_lbs) {
+    el('wb-curb').value = Math.round(vspec.curb_weight_lbs);
+    el('wb-curb').dataset.vid = vid;
+  }
+  if (el('wb-gawr-hint') && vspec.gvwr_lbs) {
+    el('wb-gawr-hint').textContent = `${vspec.name} GVWR ${Math.round(vspec.gvwr_lbs).toLocaleString()} lbs · F-GAWR ${Math.round(vspec.front_gawr_lbs || 0).toLocaleString()} · R-GAWR ${Math.round(vspec.rear_gawr_lbs || 0).toLocaleString()}`;
+  }
   state.wbRunId = run.id;
-  if (el('wb-active-build-name')) el('wb-active-build-name').textContent = `${canonicalBuildTitle(run, state.partsById)} [${presetInfo(run.preset).short}]`;
-  renderQuickSwitchStrip('wb-quick-switch', run.id, (id) => {
-    state.wbRunId = id;
-    refreshStabilityUI();
-  });
+  if (el('wb-active-build-name')) {
+    el('wb-active-build-name').textContent = `${vspec.short_name || vspec.name} — ${canonicalBuildTitle(run, state.allPartsById)} [${presetInfo(run.preset).short}]`;
+  }
 
   const modParts = (run.part_ids || [])
-    .map(id => state.partsById.get(id))
+    .map(id => state.allPartsById.get(id))
     .filter(p => p && p.role === 'mod');
   const st = normalizeStanceObj(run.config?.stance);
   const stKey = stanceKeyFromConfig(run.config);
   const stBadge = el('wb-stance-badge');
-  if (stBadge) stBadge.textContent = stKey === 'stock' ? 'Stock Stance' : stanceLabelFromKey(stKey, state.activeVehicleId);
+  if (stBadge) stBadge.textContent = stKey === 'stock' ? 'Stock Stance' : stanceLabelFromKey(stKey, vid);
 
   const payloadCfg = {
-    curb_weight_lbs: parseFloat(el('wb-curb')?.value || '4480'),
+    curb_weight_lbs: parseFloat(el('wb-curb')?.value || String(vspec.curb_weight_lbs || 4480)),
     driver_lbs: parseFloat(el('wb-driver')?.value || '185'),
     front_pass_lbs: parseFloat(el('wb-fpass')?.value || '0'),
     rear_pass_lbs: parseFloat(el('wb-rpass')?.value || '0'),
@@ -1996,8 +1617,10 @@ function refreshStabilityUI() {
     corner_g: parseFloat(el('wb-corner-g')?.value || '0.35'),
   };
 
-  // If a crosswind run (>= 4° yaw) exists for this exact build, pull its measured CFD Cs to calibrate Tab 4 Rollover Physics!
-  const idxWb = buildFacetIndex(state.runs, state.parts);
+  // If a crosswind run (>= 4° yaw) exists for this exact build, pull its measured CFD Cs to calibrate Rollover Physics!
+  const vehRuns = state.allRuns.filter(r => (r.vehicle_id || 'ridgeline_mk2') === vid);
+  const vehParts = state.allParts.filter(p => (p.vehicle_id || 'ridgeline_mk2') === vid);
+  const idxWb = buildFacetIndex(vehRuns, vehParts);
   const thisRec = idxWb.records.find(r => r.id === run.id);
   const cfdYawRec = thisRec
     ? idxWb.records.find(r => r.buildKey === thisRec.buildKey && Math.abs(r.yawDeg) >= 4.0 && Math.abs(r.run.metrics?.cs || 0) > 0.05)
@@ -2013,7 +1636,7 @@ function refreshStabilityUI() {
     weightOverrides: state.wbWeightOverrides,
     payloadCfg,
     cfdMetrics: wbCfdMetrics,
-    vehicleDefaults: activeVehicleSpec(),
+    vehicleDefaults: vspec,
   });
 
   // Mounted Accessory Weight Inputs
@@ -2141,57 +1764,47 @@ function bindEvents() {
   document.querySelectorAll('#facet-tier-pills .facet-tier-btn').forEach(btn => {
     btn.addEventListener('click', () => {
       state.facetTier = btn.dataset.tier;
-      state.facetSelectedRunId = null;
+      state.facetShowAllMatches = false;
+      updateFacetConfiguredFlag();
       renderFacetConfigurator();
     });
   });
   el('btn-facet-reset')?.addEventListener('click', () => {
+    state.hasUserConfigured = false;
+    state.facetVehicle = null;
     state.facetStance = null;
     state.facetPartIds.clear();
     state.facetTier = 'all';
     state.facetSpeed = 'all';
     state.facetYaw = 'all';
-    state.facetSelectedRunId = null;
+    state.facetShowAllMatches = false;
     renderFacetConfigurator();
   });
 
-  el('btn-pin-add-stock')?.addEventListener('click', () => {
-    const stockRun = state.runs.find(r => {
-      const mods = (r.part_ids || []).filter(id => state.partsById.get(id)?.role !== 'base' && id !== '2dba0a5255');
-      return mods.length === 0 && stanceKeyFromConfig(r.config) === 'stock' && r.preset === 'quick_aero';
-    }) || state.runs.find(r => {
-      const mods = (r.part_ids || []).filter(id => state.partsById.get(id)?.role !== 'base' && id !== '2dba0a5255');
-      return mods.length === 0 && stanceKeyFromConfig(r.config) === 'stock';
+  // Tab 3: Mega Chart of Doom controls
+  el('mega-search')?.addEventListener('input', (e) => {
+    state.mega.search = e.target.value || '';
+    renderMegaChart();
+  });
+  document.querySelectorAll('#mega-tier-pills .facet-tier-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      state.mega.tier = btn.dataset.mtier;
+      document.querySelectorAll('#mega-tier-pills .facet-tier-btn').forEach(b => b.classList.toggle('active', b === btn));
+      renderMegaChart();
     });
-    if (stockRun && !state.pinnedRunIds.includes(stockRun.id)) {
-      state.pinnedRunIds.unshift(stockRun.id);
-      renderFacetConfigurator();
-      renderPinTrayAndCompare();
-    }
   });
-  el('btn-pin-clear')?.addEventListener('click', () => {
-    state.pinnedRunIds = [];
-    renderFacetConfigurator();
-    renderPinTrayAndCompare();
-  });
+  el('btn-mega-csv')?.addEventListener('click', exportMegaChartCsv);
+
   el('winners-ref-mpg')?.addEventListener('change', renderWinnersTab);
 
-  el('multi-ref-run')?.addEventListener('change', () => {
-    renderFacetConfigurator();
-    renderPinTrayAndCompare();
-  });
-  el('multi-ref-mpg')?.addEventListener('change', () => {
-    renderFacetConfigurator();
-    renderPinTrayAndCompare();
-  });
-  el('multi-slice-type')?.addEventListener('change', renderPinTrayAndCompare);
-
-  // Results & Stability navigation back to universal Configurator
+  // Results & Stability navigation
   el('btn-res-back-config')?.addEventListener('click', () => switchTab('compare'));
   el('btn-wb-back-config')?.addEventListener('click', () => switchTab('compare'));
+  el('btn-wb-back-results')?.addEventListener('click', () => switchTab('results'));
   el('btn-res-open-wb')?.addEventListener('click', () => {
     if (state.activeRunId) state.wbRunId = state.activeRunId;
     switchTab('stability');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   });
 
   // Stability tab
@@ -2252,6 +1865,343 @@ function bindEvents() {
   });
 }
 
+// ---------- TAB 3: MEGA CHART OF DOOM (COMPLETE SORTABLE RUNS MATRIX + ANALYSIS DETAILS + CSV EXPORT) ----------
+const MEGA_COLUMNS = [
+  { id: 'vehicle', label: 'Vehicle', type: 'text', defaultDir: 'asc', sticky: 2 },
+  { id: 'tier', label: 'Mesh Tier', type: 'tier', defaultDir: 'desc' },
+  { id: 'analysis_method', label: 'Analysis / Solver', type: 'text', defaultDir: 'asc' },
+  { id: 'cells_m', label: 'Cells (M)', type: 'num', defaultDir: 'desc' },
+  { id: 'road_wheels', label: 'Road & Wheels', type: 'text', defaultDir: 'asc' },
+  { id: 'acoustics_mode', label: 'Acoustics', type: 'text', defaultDir: 'asc' },
+  { id: 'speed_mph', label: 'Speed', type: 'num', defaultDir: 'desc', unit: 'mph' },
+  { id: 'yaw_deg', label: 'Yaw', type: 'num', defaultDir: 'asc', unit: '°' },
+  { id: 'stance', label: 'Stance (Lift & Tires)', type: 'mod', defaultDir: 'asc' },
+  { id: 'covers', label: 'Bed Cover / Camper', type: 'mod', defaultDir: 'asc' },
+  { id: 'bed_racks', label: 'Bed Rack', type: 'mod', defaultDir: 'asc' },
+  { id: 'roof_racks', label: 'Roof Rack', type: 'mod', defaultDir: 'asc' },
+  { id: 'cargo_tents', label: 'Tent / Cargo', type: 'mod', defaultDir: 'asc' },
+  { id: 'exterior_hitch', label: 'Exterior / Armor / Hitch', type: 'mod', defaultDir: 'asc' },
+  { id: 'est_mpg', label: 'Est. Hwy MPG', type: 'num', defaultDir: 'desc' },
+  { id: 'delta_mpg', label: 'MPG Δ', type: 'num', defaultDir: 'desc' },
+  { id: 'drag_n', label: 'Drag (N)', type: 'num', defaultDir: 'asc' },
+  { id: 'delta_drag_n', label: 'Drag Δ (N)', type: 'num', defaultDir: 'asc' },
+  { id: 'drag_lbf', label: 'Drag (lbf)', type: 'num', defaultDir: 'asc' },
+  { id: 'cd', label: 'Cd', type: 'num', defaultDir: 'asc' },
+  { id: 'cda_m2', label: 'CdA (m²)', type: 'num', defaultDir: 'asc' },
+  { id: 'ref_area_m2', label: 'Area (m²)', type: 'num', defaultDir: 'asc' },
+  { id: 'aero_power_hp', label: 'Aero HP', type: 'num', defaultDir: 'asc' },
+  { id: 'lift_n', label: 'Lift (N)', type: 'num', defaultDir: 'asc' },
+  { id: 'cl', label: 'Cl', type: 'num', defaultDir: 'asc' },
+  { id: 'side_force_n', label: 'Side (N)', type: 'num', defaultDir: 'desc' },
+  { id: 'cs', label: 'Cs', type: 'num', defaultDir: 'desc' },
+  { id: 'noise_db', label: 'Noise (dB)', type: 'num', defaultDir: 'asc' },
+];
+
+function describeAnalysisMethod(preset, acAvailable) {
+  if (preset === 'ultimate' || acAvailable) return 'RANS + Transient IDDES (L4 + 3 Prism)';
+  if (preset === 'fine_aero') return 'Steady k-ω SST RANS (Ultra-Fine + Prism)';
+  if (preset === 'eng_aero') return 'Steady k-ω SST RANS (2x + 3 Prism)';
+  return 'Steady k-ω SST RANS (Quick Screen)';
+}
+
+function buildMegaRows() {
+  const allPartsMap = state.allPartsById;
+  const vehMap = state.vehiclesById;
+
+  return (state.allRuns || []).map(r => {
+    const vid = r.vehicle_id || 'ridgeline_mk2';
+    const vspec = vehMap.get(vid) || { short_name: vid, ref_mpg: 21.0 };
+    const m = r.metrics || {};
+    const pi = presetInfo(r.preset);
+    const speedMph = Math.round(parseFloat(r.config?.speed_mph ?? 70) || 70);
+    const rawYaw = Math.round((parseFloat(r.config?.yaw_deg ?? 0) || 0) * 10) / 10;
+    const yawDeg = Object.is(rawYaw, -0) || Math.abs(rawYaw) < 0.05 ? 0 : rawYaw;
+
+    // Group mounted accessories by class
+    const buckets = { covers: [], bed_racks: [], roof_racks: [], cargo_tents: [], exterior_hitch: [] };
+    const modIds = getRunModPartIds(r, allPartsMap);
+    for (const pid of modIds) {
+      const p = allPartsMap.get(pid);
+      if (!p) continue;
+      const grp = classifyPartFacet(p);
+      if (buckets[grp]) buckets[grp].push(shortPartName(p.name));
+    }
+    for (const k of Object.keys(buckets)) buckets[k].sort((a, b) => a.localeCompare(b));
+
+    const stKey = stanceKeyFromConfig(r.config);
+    const stanceTxt = stKey === 'stock' ? '' : stanceLabelFromKey(stKey, vid);
+
+    // Honest MPG & ΔDrag vs this vehicle's true 70 mph 0° stock baseline (never bogus 200 MPG!)
+    const { estMpg, deltaMpg, deltaDragN } = computeAeroMpgDelta(r, allPartsMap);
+
+    const ac = m.acoustics || {};
+    const noiseDb = ac.max_oaspl_dba != null ? Number(ac.max_oaspl_dba) : (ac.broadband_roof_peak_db != null ? Number(ac.broadband_roof_peak_db) : null);
+    const analysisMethod = describeAnalysisMethod(r.preset, Boolean(ac.available));
+    const roadWheels = m.rotating_wheels ? 'Moving Road + Spinning Wheels' : 'Static Road / Wheels';
+    const acousticsMode = ac.available ? 'IDDES Virtual Mics (WAV)' : 'Proudman Broadband Est.';
+
+    const row = {
+      id: r.id,
+      vehicle_id: vid,
+      vehicle: vspec.short_name || vspec.name || vid,
+      preset: r.preset,
+      tier: pi.short,
+      tierRank: pi.tier,
+      tierCls: pi.cls,
+      analysis_method: analysisMethod,
+      cells_m: m.cell_count != null ? Number(m.cell_count) / 1e6 : null,
+      road_wheels: roadWheels,
+      acoustics_mode: acousticsMode,
+      has_3d: Boolean(r.has_3d),
+      speed_mph: speedMph,
+      yaw_deg: yawDeg,
+      stance: stanceTxt,
+      covers: buckets.covers.join(', '),
+      bed_racks: buckets.bed_racks.join(', '),
+      roof_racks: buckets.roof_racks.join(', '),
+      cargo_tents: buckets.cargo_tents.join(', '),
+      exterior_hitch: buckets.exterior_hitch.join(', '),
+      est_mpg: estMpg,
+      delta_mpg: deltaMpg,
+      drag_n: m.drag_n != null ? Number(m.drag_n) : null,
+      delta_drag_n: deltaDragN,
+      drag_lbf: m.drag_lbf != null ? Number(m.drag_lbf) : (m.drag_n != null ? Number(m.drag_n) * 0.224809 : null),
+      cd: m.cd != null ? Number(m.cd) : null,
+      cda_m2: m.cda_m2 != null ? Number(m.cda_m2) : (m.cd != null && m.ref_area_m2 != null ? Number(m.cd) * Number(m.ref_area_m2) : null),
+      ref_area_m2: m.ref_area_m2 != null ? Number(m.ref_area_m2) : null,
+      aero_power_hp: m.aero_power_hp != null ? Number(m.aero_power_hp) : null,
+      lift_n: m.lift_n != null ? Number(m.lift_n) : null,
+      cl: m.cl != null ? Number(m.cl) : null,
+      side_force_n: m.side_force_n != null ? Number(m.side_force_n) : null,
+      cs: m.cs != null ? Number(m.cs) : null,
+      noise_db: noiseDb,
+      title: canonicalBuildTitle(r, allPartsMap),
+    };
+    row._searchBlob = [
+      row.id, row.vehicle, row.tier, row.analysis_method, row.road_wheels, row.acoustics_mode,
+      `${row.speed_mph}mph`, `${row.yaw_deg}deg`,
+      row.stance, row.covers, row.bed_racks, row.roof_racks, row.cargo_tents, row.exterior_hitch,
+    ].join(' ').toLowerCase();
+    return row;
+  });
+}
+
+function getFilteredSortedMegaRows() {
+  let rows = buildMegaRows();
+  if (state.mega.vehicle !== 'all') {
+    rows = rows.filter(r => r.vehicle_id === state.mega.vehicle);
+  }
+  if (state.mega.tier !== 'all') {
+    rows = rows.filter(r => r.preset === state.mega.tier);
+  }
+  const q = (state.mega.search || '').trim().toLowerCase();
+  if (q) {
+    const terms = q.split(/\s+/).filter(Boolean);
+    rows = rows.filter(r => terms.every(t => r._searchBlob.includes(t)));
+  }
+
+  const colDef = MEGA_COLUMNS.find(c => c.id === state.mega.sortCol) || MEGA_COLUMNS[12];
+  const dir = state.mega.sortDir === 'desc' ? -1 : 1;
+
+  rows.sort((a, b) => {
+    const va = a[colDef.id];
+    const vb = b[colDef.id];
+    if (colDef.type === 'mod') {
+      // Sort by presence first (present ALWAYS grouped at top), then alphabetical!
+      const pa = va && va.length > 0 ? 1 : 0;
+      const pb = vb && vb.length > 0 ? 1 : 0;
+      if (pa !== pb) return pb - pa; // present before absent
+      if (pa === 0 && pb === 0) return (a.drag_n ?? 1e9) - (b.drag_n ?? 1e9);
+      const cmp = va.localeCompare(vb, undefined, { numeric: true, sensitivity: 'base' });
+      if (cmp !== 0) return cmp * dir;
+      return (a.drag_n ?? 1e9) - (b.drag_n ?? 1e9);
+    }
+    if (colDef.type === 'tier') {
+      if (a.tierRank !== b.tierRank) return (a.tierRank - b.tierRank) * dir;
+      return (a.drag_n ?? 1e9) - (b.drag_n ?? 1e9);
+    }
+    if (colDef.type === 'text') {
+      const cmp = String(va || '').localeCompare(String(vb || ''));
+      if (cmp !== 0) return cmp * dir;
+      return (a.drag_n ?? 1e9) - (b.drag_n ?? 1e9);
+    }
+    // Numeric: nulls always at bottom
+    const na = va == null || Number.isNaN(va);
+    const nb = vb == null || Number.isNaN(vb);
+    if (na && nb) return 0;
+    if (na) return 1;
+    if (nb) return -1;
+    if (va !== vb) return (va - vb) * dir;
+    return a.id.localeCompare(b.id);
+  });
+  return { rows, colDef };
+}
+
+function renderMegaChart() {
+  const wrap = el('mega-table-wrap');
+  const vehHost = el('mega-veh-pills');
+  if (!wrap) return;
+
+  if (vehHost) {
+    const allCount = (state.allRuns || []).length;
+    const vehBtns = [
+      `<button type="button" class="facet-tier-btn${state.mega.vehicle === 'all' ? ' active' : ''}" data-mveh="all">All Vehicles (${allCount})</button>`,
+      ...(state.vehicles || []).map(v => {
+        const c = (state.allRuns || []).filter(r => (r.vehicle_id || 'ridgeline_mk2') === v.id).length;
+        return `<button type="button" class="facet-tier-btn${state.mega.vehicle === v.id ? ' active' : ''}" data-mveh="${v.id}">${v.short_name || v.name} (${c})</button>`;
+      }),
+    ];
+    vehHost.innerHTML = vehBtns.join('');
+    vehHost.querySelectorAll('[data-mveh]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.mega.vehicle = btn.dataset.mveh;
+        renderMegaChart();
+      });
+    });
+  }
+
+  const { rows, colDef } = getFilteredSortedMegaRows();
+  const totalCount = (state.allRuns || []).length;
+  if (el('mega-count-badge')) {
+    el('mega-count-badge').textContent = rows.length === totalCount
+      ? `${totalCount} Runs`
+      : `${rows.length} of ${totalCount} Runs`;
+  }
+  if (el('mega-sort-readout')) {
+    const dirTxt = colDef.type === 'mod'
+      ? (state.mega.sortDir === 'asc' ? 'Present first · A→Z' : 'Present first · Z→A')
+      : (state.mega.sortDir === 'asc' ? 'Low → High' : 'High → Low');
+    el('mega-sort-readout').textContent = `Sorted by ${colDef.label} (${dirTxt})`;
+  }
+
+  const fmtNum = (v, d = 1, signed = false) => {
+    if (v == null || Number.isNaN(v)) return '<span style="color:#475569;">—</span>';
+    const prefix = signed && v > 0 ? '+' : '';
+    return `${prefix}${v.toFixed(d)}`;
+  };
+  const fmtMod = (txt) => txt
+    ? `<td class="mod-cell" title="${txt.replace(/"/g, '&quot;')}">${txt}</td>`
+    : `<td class="is-absent">—</td>`;
+
+  const thHtml = [
+    `<th class="sticky-col-1" style="width:92px;">View</th>`,
+    ...MEGA_COLUMNS.map(c => {
+      const isAct = state.mega.sortCol === c.id;
+      const arrow = isAct ? `<span class="mega-sort-arrow">${state.mega.sortDir === 'asc' ? '▲' : '▼'}</span>` : '';
+      const cls = [
+        'sortable',
+        c.type === 'num' ? 'num' : '',
+        c.sticky === 2 ? 'sticky-col-2' : '',
+        isAct ? 'sort-active' : '',
+      ].filter(Boolean).join(' ');
+      const title = c.type === 'mod'
+        ? `Sort by ${c.label}: present items first, then A→Z / Z→A`
+        : `Sort by ${c.label}`;
+      return `<th class="${cls}" data-msort="${c.id}" title="${title}">${c.label}${arrow}</th>`;
+    }),
+  ].join('');
+
+  const bodyHtml = rows.length
+    ? rows.map(r => {
+      const yawTxt = Math.abs(r.yaw_deg) < 0.05 ? '0°' : `${r.yaw_deg > 0 ? '+' : ''}${r.yaw_deg}°`;
+      const dDragCls = r.delta_drag_n == null ? '' : (r.delta_drag_n < -1 ? 'kpi-good' : (r.delta_drag_n > 5 ? 'kpi-bad' : ''));
+      const dMpgCls = r.delta_mpg == null ? '' : (r.delta_mpg > 0.02 ? 'kpi-good' : (r.delta_mpg < -0.05 ? 'kpi-bad' : ''));
+      return `
+        <tr data-mrun="${r.id}" data-mvid="${r.vehicle_id}">
+          <td class="sticky-col-1">
+            <div class="mega-act-btns">
+              <button type="button" class="mega-act-btn" data-mopen="${r.id}" title="Open slices, 3D streamers &amp; W&amp;B">Select →</button>
+            </div>
+          </td>
+          <td class="sticky-col-2" style="font-weight:700;color:#f1f5f9;">${r.vehicle}</td>
+          <td><span class="tier-badge ${r.tierCls}">${r.tier}</span></td>
+          <td style="color:#cbd5e1;">${r.analysis_method}</td>
+          <td class="num">${fmtNum(r.cells_m, 2)}</td>
+          <td style="color:#cbd5e1;">${r.road_wheels}</td>
+          <td style="color:#cbd5e1;">${r.acoustics_mode}</td>
+          <td class="num">${r.speed_mph} mph</td>
+          <td class="num" style="${Math.abs(r.yaw_deg) >= 0.5 ? 'color:#fbbf24;font-weight:700;' : ''}">${yawTxt}</td>
+          ${fmtMod(r.stance)}
+          ${fmtMod(r.covers)}
+          ${fmtMod(r.bed_racks)}
+          ${fmtMod(r.roof_racks)}
+          ${fmtMod(r.cargo_tents)}
+          ${fmtMod(r.exterior_hitch)}
+          <td class="num ${dMpgCls}" style="font-weight:700;">${fmtNum(r.est_mpg, 2)}</td>
+          <td class="num ${dMpgCls}">${fmtNum(r.delta_mpg, 2, true)}</td>
+          <td class="num" style="font-weight:700;">${fmtNum(r.drag_n, 1)}</td>
+          <td class="num ${dDragCls}">${fmtNum(r.delta_drag_n, 1, true)}</td>
+          <td class="num">${fmtNum(r.drag_lbf, 1)}</td>
+          <td class="num">${fmtNum(r.cd, 4)}</td>
+          <td class="num">${fmtNum(r.cda_m2, 3)}</td>
+          <td class="num">${fmtNum(r.ref_area_m2, 3)}</td>
+          <td class="num">${fmtNum(r.aero_power_hp, 1)}</td>
+          <td class="num">${fmtNum(r.lift_n, 1)}</td>
+          <td class="num">${fmtNum(r.cl, 4)}</td>
+          <td class="num">${fmtNum(r.side_force_n, 1)}</td>
+          <td class="num">${fmtNum(r.cs, 4)}</td>
+          <td class="num">${fmtNum(r.noise_db, 1)}</td>
+        </tr>
+      `;
+    }).join('')
+    : `<tr><td colspan="${MEGA_COLUMNS.length + 1}" style="text-align:center;padding:24px;color:var(--muted);">No runs match this filter.</td></tr>`;
+
+  wrap.innerHTML = `
+    <table class="mega-table">
+      <thead><tr>${thHtml}</tr></thead>
+      <tbody>${bodyHtml}</tbody>
+    </table>
+  `;
+
+  wrap.querySelectorAll('th[data-msort]').forEach(th => {
+    th.addEventListener('click', () => {
+      const colId = th.dataset.msort;
+      if (state.mega.sortCol === colId) {
+        state.mega.sortDir = state.mega.sortDir === 'asc' ? 'desc' : 'asc';
+      } else {
+        const def = MEGA_COLUMNS.find(c => c.id === colId);
+        state.mega.sortCol = colId;
+        state.mega.sortDir = def?.defaultDir || 'asc';
+      }
+      renderMegaChart();
+    });
+  });
+
+  wrap.querySelectorAll('[data-mopen]').forEach(btn => {
+    btn.addEventListener('click', () => openRunInSlices(btn.dataset.mopen));
+  });
+}
+
+function exportMegaChartCsv() {
+  const { rows } = getFilteredSortedMegaRows();
+  const headers = ['Run ID', ...MEGA_COLUMNS.map(c => c.label)];
+  const esc = (v) => {
+    if (v == null || v === '') return '—';
+    const s = String(v);
+    return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  };
+  const lines = [
+    headers.map(esc).join(','),
+    ...rows.map(r => [
+      r.id,
+      ...MEGA_COLUMNS.map(c => {
+        const v = r[c.id];
+        if (c.type === 'num') return v == null || Number.isNaN(v) ? '' : Number(v.toFixed(4));
+        return v || '—';
+      }),
+    ].map(esc).join(',')),
+  ];
+  const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `boxfish_mega_chart_${rows.length}_runs.csv`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+
 async function boot() {
   bindEvents();
   try {
@@ -2260,12 +2210,23 @@ async function boot() {
     const manifest = await res.json();
     state.manifest = manifest;
     state.allParts = manifest.parts || [];
+    state.allPartsById = new Map(state.allParts.map(p => [p.id, p]));
     state.allRuns = manifest.runs || [];
+    state.allRunsById = new Map(state.allRuns.map(r => [r.id, r]));
     state.vehicles = manifest.vehicles || [manifest.vehicle_defaults].filter(Boolean);
-    selectVehicle('ridgeline_mk2');
+    state.vehiclesById = new Map(state.vehicles.map(v => [v.id, v]));
+
+    const vehCount = state.vehicles.length;
+    el('pill-dataset').textContent = `${state.allRuns.length} Runs · ${vehCount} Trucks`;
+    if (el('brand-title')) el('brand-title').textContent = 'Boxfish';
+    if (el('brand-sub')) el('brand-sub').textContent = 'OpenFOAM 3D Wind Tunnel, Streamers & Stability Lab · TripoFisch';
+
+    selectWinnersVehicle('ridgeline_mk2');
+    renderFacetConfigurator();
+    switchTab('compare');
   } catch (err) {
     el('pill-dataset').textContent = 'Dataset load error';
-    el('facet-match-banner').innerHTML = `<div class="facet-match-banner subset"><div class="facet-match-title">Failed to load CFD dataset: ${err.message}</div></div>`;
+    el('facet-match-banner').innerHTML = `<div class="selected-panel-card is-empty"><div class="selected-empty-body">Failed to load CFD dataset: ${err.message}</div></div>`;
   }
 }
 

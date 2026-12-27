@@ -29,9 +29,9 @@ VEHICLE_SPECS: dict[str, dict[str, Any]] = {
     "ridgeline_mk2": {
         "id": "ridgeline_mk2",
         "base_part_id": "2dba0a5255",
-        "name": "Honda Ridgeline AWD (Mk2)",
-        "short_name": "Honda Ridgeline",
-        "subtitle": "2017–2026 Mk2 AWD · 5-ft Bed · Unibody Pickup",
+        "name": "2020 Honda Ridgeline AWD (Mk2)",
+        "short_name": "2020 Honda Ridgeline",
+        "subtitle": "2020 Mk2 AWD · 5-ft Bed · Unibody Pickup",
         "curb_weight_lbs": 4480.0,
         "gvwr_lbs": 6019.0,
         "front_gawr_lbs": 3197.0,

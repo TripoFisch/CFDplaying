@@ -2,6 +2,7 @@
 // Used by both live TruckCFD Studio (web/app.js) and the Tripofisch.com Static Explorer.
 
 export const FACET_GROUPS = [
+  { id: 'vehicle', label: 'Vehicle', icon: '🚗', exclusive: true },
   { id: 'stance', label: 'Stance (Lift & Tires)', icon: '🛞', exclusive: true },
   { id: 'covers', label: 'Bed Covers & Campers', icon: '🏕', exclusive: false },
   { id: 'bed_racks', label: 'Bed Racks', icon: '🧱', exclusive: false },
@@ -51,12 +52,14 @@ const STOCK_TIRE_BY_VEHICLE = {
 };
 
 export function stockTireLabel(vehicleId = null) {
+  if (!vehicleId) return null;
   return STOCK_TIRE_BY_VEHICLE[vehicleId] || '29.6"';
 }
 
 export function stanceLabelFromKey(key, vehicleId = null) {
   const stockOd = stockTireLabel(vehicleId);
-  if (!key || key === 'stock') return `Stock Height · ${stockOd} Tires`;
+  const stockStr = stockOd ? `${stockOd} Tires` : 'Stock Tires';
+  if (!key || key === 'stock') return `Stock Height · ${stockStr}`;
   const m = key.match(/^lift_([\d.]+)__(.+)$/);
   if (!m) return key;
   const lift = parseFloat(m[1]);
@@ -64,8 +67,8 @@ export function stanceLabelFromKey(key, vehicleId = null) {
   const parts = [];
   if (lift > 0.001) parts.push(`${lift % 1 === 0 ? lift.toFixed(1) : lift}" Lift`);
   if (tire !== 'stock') parts.push(TIRE_SHORT_MAP[tire] || tire);
-  else if (lift > 0.001) parts.push(`Stock ${stockOd} Tires`);
-  return parts.join(' + ') || `Stock Height · ${stockOd} Tires`;
+  else if (lift > 0.001) parts.push(stockOd ? `Stock ${stockOd} Tires` : 'Stock Tires');
+  return parts.join(' + ') || `Stock Height · ${stockStr}`;
 }
 
 export function speedKeyFromConfig(cfg) {
@@ -261,11 +264,14 @@ export function canonicalRunLabel(run, partsById, { includePreset = true, includ
 }
 
 /**
- * Build a faceted index across all completed runs & parts.
+ * Build a faceted index across all completed runs & parts (single- or multi-vehicle).
  */
-export function buildFacetIndex(completedRuns, parts) {
+export function buildFacetIndex(completedRuns, parts, vehicles = null) {
   const partsById = new Map((parts || []).map(p => [p.id, p]));
   const modParts = (parts || []).filter(p => p.role !== 'base');
+  const vehiclesList = Array.isArray(vehicles) ? vehicles : [];
+  const vehMap = new Map(vehiclesList.map(v => [v.id, v]));
+  const multiVehicle = vehiclesList.length > 1;
 
   // Normalize each run into a compact record
   const records = (completedRuns || [])
@@ -274,6 +280,8 @@ export function buildFacetIndex(completedRuns, parts) {
       const modIds = getRunModPartIds(r, partsById);
       const stKey = stanceKeyFromConfig(r.config);
       const pInfo = presetInfo(r.preset);
+      const vehicleId = r.vehicle_id || r.config?.vehicle_id || 'ridgeline_mk2';
+      const vspec = vehMap.get(vehicleId);
       const yawDeg = Math.round((parseFloat(r.config?.yaw_deg || 0) || 0) * 10) / 10;
       const speedMph = Math.round(parseFloat(r.config?.speed_mph || 70) || 70);
       const speedKey = speedKeyFromConfig(r.config);
@@ -282,6 +290,8 @@ export function buildFacetIndex(completedRuns, parts) {
       return {
         run: r,
         id: r.id,
+        vehicleId,
+        vehicleLabel: vspec?.short_name || vspec?.name || vehicleId,
         modIds,
         modSet: new Set(modIds),
         stanceKey: stKey,
@@ -295,7 +305,7 @@ export function buildFacetIndex(completedRuns, parts) {
         presetShort: pInfo.short,
         title: canonicalBuildTitle(r, partsById),
         fullLabel: canonicalRunLabel(r, partsById, { includePreset: true }),
-        buildKey: `${stKey}|${modIds.join(',')}`,
+        buildKey: `${vehicleId}|${stKey}|${modIds.join(',')}`,
       };
     });
 
@@ -357,8 +367,18 @@ export function buildFacetIndex(completedRuns, parts) {
       };
     });
 
+  // Collect vehicles when multi-vehicle list provided
+  const vehicleOptions = vehiclesList.map(v => ({
+    id: v.id,
+    kind: 'vehicle',
+    group: 'vehicle',
+    label: v.short_name || v.name,
+    fullName: v.name || v.short_name,
+  }));
+
   // Collect all stances present in completed runs (stock always first)
-  const indexVehId = records[0]?.run?.vehicle_id || records[0]?.run?.config?.vehicle_id || null;
+  const distinctVehs = new Set(records.map(r => r.vehicleId));
+  const indexVehId = distinctVehs.size === 1 ? Array.from(distinctVehs)[0] : null;
   const stanceKeys = new Set(['stock']);
   for (const rec of records) stanceKeys.add(rec.stanceKey);
   const stanceOptions = Array.from(stanceKeys)
@@ -373,36 +393,56 @@ export function buildFacetIndex(completedRuns, parts) {
 
   // Collect all mod parts grouped into the 5 accessory column boxes
   const groupBuckets = new Map(FACET_GROUPS.map(g => [g.id, []]));
+  groupBuckets.set('vehicle', vehicleOptions);
   groupBuckets.set('stance', stanceOptions);
 
   for (const p of modParts) {
     const grp = classifyPartFacet(p);
+    const pVid = p.vehicle_id || 'ridgeline_mk2';
+    const vShort = vehMap.get(pVid)?.short_name || (pVid.includes('tacoma') ? 'Tacoma' : 'Ridgeline');
+    const shortTag = pVid.includes('tacoma') ? 'Tacoma' : 'Ridgeline';
     groupBuckets.get(grp).push({
       id: p.id,
       kind: 'part',
       group: grp,
+      vehicleId: pVid,
+      vehicleTag: shortTag,
+      baseLabel: shortPartName(p.name),
       label: shortPartName(p.name),
-      fullName: p.name,
+      fullName: `${p.name}${multiVehicle ? ` (${vShort})` : ''}`,
       category: p.category,
     });
   }
   for (const g of FACET_GROUPS) {
-    if (g.id === 'stance') continue;
-    groupBuckets.get(g.id).sort((a, b) => a.label.localeCompare(b.label));
+    if (g.id === 'stance' || g.id === 'vehicle') continue;
+    const list = groupBuckets.get(g.id);
+    // Disambiguate duplicate short labels across vehicles (e.g. OEM Hood Bug Shield on both trucks)
+    if (multiVehicle) {
+      const counts = new Map();
+      for (const it of list) counts.set(it.baseLabel, (counts.get(it.baseLabel) || 0) + 1);
+      for (const it of list) {
+        if ((counts.get(it.baseLabel) || 0) > 1) {
+          it.dupAcrossVehicles = true;
+        }
+      }
+    }
+    list.sort((a, b) => a.baseLabel.localeCompare(b.baseLabel) || (a.vehicleTag || '').localeCompare(b.vehicleTag || ''));
   }
 
-  return { partsById, records, groupBuckets, speedOptions, yawOptions, windOptions };
+  return { partsById, records, groupBuckets, speedOptions, yawOptions, windOptions, multiVehicle };
 }
 
 /**
  * Evaluate compatibility for the current selection:
- *   selectedStance: null (unconstrained, defaults to 'stock' for exact match) OR specific stanceKey
+ *   selectedVehicle: null (unconstrained) OR specific vehicleId
+ *   selectedStance: null (unconstrained) OR specific stanceKey
  *   selectedPartIds: Set<string>
  *   tierFilter: 'all' | preset string
  *   speedFilter: 'all' | speedKey string (e.g. '70', '50', '20')
  *   yawFilter: 'all' | yawKey string (e.g. '0', '10', '-10', '20', '-20', '45')
  */
 export function evaluateFacetState(index, {
+  selectedVehicle = null,
   selectedStance = null,
   selectedPartIds = new Set(),
   tierFilter = 'all',
@@ -414,7 +454,8 @@ export function evaluateFacetState(index, {
     ? index.records
     : index.records.filter(rec => rec.preset === tierFilter);
 
-  const matchesSelection = (rec, stanceKey, partSet) => {
+  const matchesSelection = (rec, vehicleId, stanceKey, partSet) => {
+    if (vehicleId && rec.vehicleId !== vehicleId) return false;
     if (stanceKey && rec.stanceKey !== stanceKey) return false;
     for (const pid of partSet) {
       if (!rec.modSet.has(pid)) return false;
@@ -422,14 +463,14 @@ export function evaluateFacetState(index, {
     return true;
   };
 
-  // Cross-filter Speed against current Yaw + Stance + Parts + Tier
+  // Cross-filter Speed against current Yaw + Vehicle + Stance + Parts + Tier
   const yawFilteredTierPool = yawFilter === 'all'
     ? tierPool
     : tierPool.filter(rec => rec.yawKey === yawFilter);
-  const allSpeedCompatibleCount = yawFilteredTierPool.filter(rec => matchesSelection(rec, selectedStance, selectedPartIds)).length;
+  const allSpeedCompatibleCount = yawFilteredTierPool.filter(rec => matchesSelection(rec, selectedVehicle, selectedStance, selectedPartIds)).length;
   const speedOptions = (index.speedOptions || []).map(s => {
     const isSelected = speedFilter === s.id;
-    const matching = yawFilteredTierPool.filter(rec => rec.speedKey === s.id && matchesSelection(rec, selectedStance, selectedPartIds));
+    const matching = yawFilteredTierPool.filter(rec => rec.speedKey === s.id && matchesSelection(rec, selectedVehicle, selectedStance, selectedPartIds));
     return {
       ...s,
       selected: isSelected,
@@ -438,14 +479,14 @@ export function evaluateFacetState(index, {
     };
   });
 
-  // Cross-filter Yaw against current Speed + Stance + Parts + Tier
+  // Cross-filter Yaw against current Speed + Vehicle + Stance + Parts + Tier
   const speedFilteredTierPool = speedFilter === 'all'
     ? tierPool
     : tierPool.filter(rec => rec.speedKey === speedFilter);
-  const allYawCompatibleCount = speedFilteredTierPool.filter(rec => matchesSelection(rec, selectedStance, selectedPartIds)).length;
+  const allYawCompatibleCount = speedFilteredTierPool.filter(rec => matchesSelection(rec, selectedVehicle, selectedStance, selectedPartIds)).length;
   const yawOptions = (index.yawOptions || []).map(y => {
     const isSelected = yawFilter === y.id;
-    const matching = speedFilteredTierPool.filter(rec => rec.yawKey === y.id && matchesSelection(rec, selectedStance, selectedPartIds));
+    const matching = speedFilteredTierPool.filter(rec => rec.yawKey === y.id && matchesSelection(rec, selectedVehicle, selectedStance, selectedPartIds));
     return {
       ...y,
       selected: isSelected,
@@ -460,8 +501,15 @@ export function evaluateFacetState(index, {
   if (yawFilter !== 'all') pool = pool.filter(rec => rec.yawKey === yawFilter);
   if (windFilter !== 'all') pool = pool.filter(rec => rec.windKey === windFilter);
 
-  // All runs compatible with current selection (superset of selected parts + matching stance)
-  const compatibleRuns = pool.filter(rec => matchesSelection(rec, selectedStance, selectedPartIds));
+  // All runs compatible with current selection (superset of selected parts + matching vehicle & stance)
+  const compatibleRuns = pool.filter(rec => matchesSelection(rec, selectedVehicle, selectedStance, selectedPartIds));
+
+  // Determine effective single vehicle if selected or uniquely implied by selected parts
+  let effVehicleId = selectedVehicle;
+  if (!effVehicleId && compatibleRuns.length > 0) {
+    const vids = new Set(compatibleRuns.map(r => r.vehicleId));
+    if (vids.size === 1) effVehicleId = Array.from(vids)[0];
+  }
 
   // Exact match runs (same modIds AND same stance, treating null stance as 'stock')
   // Sort: 70 mph calm 0° yaw first, then highest preset tier, then ascending |yaw|, then alternate speeds
@@ -479,34 +527,69 @@ export function evaluateFacetState(index, {
       return b.presetTier - a.presetTier;
     });
 
-  // Build option states for every column box
-  const columns = FACET_GROUPS.map(g => {
-    const rawOpts = index.groupBuckets.get(g.id) || [];
+  // Build option states for every column box (include Vehicle box only when multi-vehicle options exist)
+  const activeGroups = FACET_GROUPS.filter(g => g.id !== 'vehicle' || (index.groupBuckets.get('vehicle')?.length || 0) > 0);
+  const columns = activeGroups.map(g => {
+    let rawOpts = index.groupBuckets.get(g.id) || [];
+
+    // When a specific Vehicle is selected, scope the 5 accessory boxes & stances cleanly to that vehicle's catalog!
+    if (selectedVehicle && g.id !== 'vehicle' && g.id !== 'stance') {
+      rawOpts = rawOpts.filter(opt => opt.vehicleId === selectedVehicle);
+    } else if (selectedVehicle && g.id === 'stance') {
+      const vehStances = new Set(['stock']);
+      for (const r of index.records) {
+        if (r.vehicleId === selectedVehicle) vehStances.add(r.stanceKey);
+      }
+      rawOpts = rawOpts.filter(opt => vehStances.has(opt.id));
+    }
+
     const options = rawOpts.map(opt => {
-      if (opt.kind === 'stance') {
-        const isSelected = selectedStance === opt.id;
-        // Once a stance is selected, other stances are mutually exclusive — gray them out until unselected!
-        if (selectedStance && !isSelected) {
-          return {
-            ...opt,
-            selected: false,
-            available: false,
-            runCount: 0,
-          };
+      if (opt.kind === 'vehicle') {
+        const isSelected = selectedVehicle === opt.id;
+        if (selectedVehicle && !isSelected) {
+          return { ...opt, selected: false, available: false, runCount: 0 };
         }
-        // Available if at least 1 run in pool has this stance AND all currently selectedPartIds
-        const matching = pool.filter(rec => matchesSelection(rec, opt.id, selectedPartIds));
+        const matching = pool.filter(rec => matchesSelection(rec, opt.id, selectedStance, selectedPartIds));
         return {
           ...opt,
           selected: isSelected,
           available: isSelected || matching.length > 0,
           runCount: matching.length,
         };
+      }
+      if (opt.kind === 'stance') {
+        const isSelected = selectedStance === opt.id;
+        const label = stanceLabelFromKey(opt.id, effVehicleId);
+        // Once a stance is selected, other stances are mutually exclusive — gray them out until unselected!
+        if (selectedStance && !isSelected) {
+          return {
+            ...opt,
+            label,
+            fullName: label,
+            selected: false,
+            available: false,
+            runCount: 0,
+          };
+        }
+        // Available if at least 1 run in pool has this stance AND all currently selectedVehicle + selectedPartIds
+        const matching = pool.filter(rec => matchesSelection(rec, selectedVehicle, opt.id, selectedPartIds));
+        return {
+          ...opt,
+          label,
+          fullName: label,
+          selected: isSelected,
+          available: isSelected || matching.length > 0,
+          runCount: matching.length,
+        };
       } else {
         const isSelected = selectedPartIds.has(opt.id);
+        const showTag = index.multiVehicle && !selectedVehicle;
+        const label = (showTag && opt.dupAcrossVehicles) ? `${opt.baseLabel} (${opt.vehicleTag})` : opt.baseLabel;
         if (isSelected) {
           return {
             ...opt,
+            label,
+            showVehicleTag: showTag && !opt.dupAcrossVehicles,
             selected: true,
             available: true,
             runCount: compatibleRuns.length,
@@ -515,9 +598,11 @@ export function evaluateFacetState(index, {
         // Check if adding this part keeps >= 1 compatible run!
         const nextSet = new Set(selectedPartIds);
         nextSet.add(opt.id);
-        const matching = pool.filter(rec => matchesSelection(rec, selectedStance, nextSet));
+        const matching = pool.filter(rec => matchesSelection(rec, selectedVehicle, selectedStance, nextSet));
         return {
           ...opt,
+          label,
+          showVehicleTag: showTag && !opt.dupAcrossVehicles,
           selected: false,
           available: matching.length > 0,
           runCount: matching.length,
@@ -525,7 +610,6 @@ export function evaluateFacetState(index, {
       }
     });
 
-    // Put selected first? No — keep stable alphabetical order so buttons never jump under the user's mouse!
     const availCount = options.filter(o => o.available).length;
     return { ...g, options, availCount };
   });

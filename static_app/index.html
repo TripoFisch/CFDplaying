@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Boxfish — 3D Truck Wind Tunnel Explorer · TripoFisch</title>
   <link rel="icon" type="image/png" href="./assets/boxfish-icon.png" />
-  <link rel="stylesheet" href="./styles.css?v=13" />
+  <link rel="stylesheet" href="./styles.css?v=15" />
   <script src="./vendor/plotly-2.35.2.min.js"></script>
 </head>
 <body>
@@ -18,14 +18,11 @@
       </div>
     </div>
 
-    <div class="vehicle-switcher" id="vehicle-switcher" aria-label="Select Truck"></div>
-
     <nav class="nav-tabs" id="nav-tabs">
       <button type="button" class="nav-btn active" data-tab="compare">1. Build Configurator</button>
-      <button type="button" class="nav-btn" data-tab="winners">2. Best Mods &amp; Category Winners</button>
-      <button type="button" class="nav-btn tab-locked" data-tab="results" id="nav-tab-results" disabled title="Configure a build in Tab 1 or pick a mod in Tab 2 first">3. 3D Wind Tunnel &amp; Slices</button>
-      <button type="button" class="nav-btn tab-locked" data-tab="stability" id="nav-tab-stability" disabled title="Configure a build in Tab 1 or pick a mod in Tab 2 first">4. Weight &amp; Balance / Tip-Over</button>
-      <button type="button" class="nav-btn" data-tab="about">5. Methodology</button>
+      <button type="button" class="nav-btn" data-tab="winners">2. Best Mods &amp; Winners</button>
+      <button type="button" class="nav-btn" data-tab="megachart">3. Mega Chart of Doom</button>
+      <button type="button" class="nav-btn" data-tab="about">4. Methodology</button>
     </nav>
 
     <div class="sys-pills">
@@ -36,90 +33,54 @@
   </header>
 
   <main class="main-container">
-    <!-- TAB 1: INTERACTIVE BUILD CONFIGURATOR -->
+    <!-- TAB 1: INTERACTIVE BUILD CONFIGURATOR (2-Column: Selector Left, Matches Right, No Car Picture, No Compare) -->
     <section class="tab-panel active" id="tab-compare">
-      <!-- Live Selected Build Preview Stage (Updates Instantly on Every Click!) -->
-      <div id="facet-match-banner"></div>
-
-      <!-- 6 Grouped Option Columns -->
-      <div class="card">
-        <div class="facet-topbar">
-          <div>
-            <h3 style="margin:0;" id="config-heading">Configure Your Truck</h3>
-            <div class="hint" style="margin-top:2px;">Click any accessory or lift/tire option below · Grayed-out options weren't tested with your current picks · Click a selected option again to remove it</div>
-          </div>
-          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-            <div class="facet-tier-pills" id="facet-tier-pills">
-              <button type="button" class="facet-tier-btn active" data-tier="all">All Mesh Tiers</button>
-              <button type="button" class="facet-tier-btn" data-tier="quick_aero">Quick Aero</button>
-              <button type="button" class="facet-tier-btn" data-tier="eng_aero">Detailed 2x</button>
-              <button type="button" class="facet-tier-btn" data-tier="ultimate">ULTIMATE</button>
+      <div class="config-split-layout">
+        <!-- LEFT: Selection Boxes (including Vehicle box!) + Wind Bearing Compass -->
+        <div class="config-left">
+          <div class="card" style="margin-bottom:0;">
+            <div class="facet-topbar">
+              <div>
+                <h3 style="margin:0;" id="config-heading">Configure Your Build</h3>
+                <div class="hint" style="margin-top:2px;">Pick a vehicle, stance, accessory, speed, or wind angle · Grayed-out options weren't tested with your current picks · Click again to remove</div>
+              </div>
+              <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+                <div class="facet-tier-pills" id="facet-tier-pills">
+                  <button type="button" class="facet-tier-btn active" data-tier="all">All Mesh Tiers</button>
+                  <button type="button" class="facet-tier-btn" data-tier="quick_aero">Quick Aero</button>
+                  <button type="button" class="facet-tier-btn" data-tier="eng_aero">Detailed 2x</button>
+                  <button type="button" class="facet-tier-btn" data-tier="ultimate">ULTIMATE</button>
+                </div>
+                <button type="button" class="btn-xs" id="btn-facet-reset">Clear Selection</button>
+              </div>
             </div>
-            <button type="button" class="btn-xs" id="btn-facet-reset">Reset to Stock</button>
+
+            <div id="facet-active-strip" class="facet-active-strip"></div>
+            <div id="facet-columns-grid" class="facet-columns-grid"></div>
+            <div id="facet-wind-bar" class="facet-wind-bars"></div>
           </div>
         </div>
 
-        <div id="facet-wind-bar" class="facet-wind-bars"></div>
-        <div id="facet-active-strip" class="facet-active-strip"></div>
-        <div id="facet-columns-grid" class="facet-columns-grid"></div>
-      </div>
-
-      <!-- Side-by-Side Comparison Section — COMPLETELY HIDDEN until you click "+ Add to Compare" -->
-      <div class="card hidden" id="compare-section-card">
-        <div class="card-header">
-          <div>
-            <h3 style="margin:0;">Side-by-Side Comparison <span id="pin-count-badge" class="badge badge-cyan" style="margin-left:6px;">0 Builds</span></h3>
-            <div class="hint" style="margin-top:2px;">Comparing only the builds you added from the configurator above</div>
-          </div>
-          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-            <span class="hint">Deltas vs. Stock Ridgeline (tier-matched)</span>
-            <label class="v3d-inline">
-              <span>Stock Hwy MPG:</span>
-              <input type="number" id="multi-ref-mpg" value="21.0" step="0.5" min="8" max="60" style="width:68px;" />
-            </label>
-            <button type="button" class="btn-xs" id="btn-pin-add-stock">+ Include Stock Truck</button>
-            <button type="button" class="btn-xs" id="btn-pin-clear">Clear Compare</button>
-          </div>
-        </div>
-        <div id="pin-tray" class="pin-tray"></div>
-        <div id="multi-table-wrap"></div>
-        <div id="multi-charts-wrap" class="hidden">
-          <div class="grid-2" style="margin-top:12px;">
-            <div id="multi-drag-chart" class="plot-box-md"></div>
-            <div id="multi-pareto-chart" class="plot-box-md"></div>
-          </div>
-          <div class="grid-2" style="margin-top:12px;">
-            <div id="multi-parts-chart" class="plot-box-md"></div>
-            <div id="multi-acoustics-chart" class="plot-box-md"></div>
-          </div>
-          <div id="multi-slices-card" class="hidden" style="margin-top:14px;padding-top:12px;border-top:1px solid var(--border);">
-            <div class="card-header" style="margin-bottom:8px;">
-              <h3 style="margin:0;font-size:14px;">Side-by-Side Flow &amp; Noise Slices</h3>
-              <label class="v3d-inline">
-                <span>Slice View:</span>
-                <select id="multi-slice-type">
-                  <option value="y3_centerline_u_mag">Centerline Velocity |U|</option>
-                  <option value="z1_roof_u_mag">Roof Plan Velocity |U|</option>
-                  <option value="y3_centerline_cp">Centerline Pressure Cp</option>
-                  <option value="z1_roof_cp">Roof Plan Pressure Cp</option>
-                  <option value="y3_centerline_noise_db">Centerline Wind Noise dB</option>
-                  <option value="z1_roof_noise_db">Roof Plan Wind Noise dB</option>
-                </select>
-              </label>
-            </div>
-            <div id="multi-slices-grid" class="multi-slices-grid"></div>
-          </div>
-        </div>
+        <!-- RIGHT: Sticky Selected / Matching Runs Panel (Empty until user picks something!) -->
+        <aside class="config-right">
+          <div id="facet-match-banner"></div>
+        </aside>
       </div>
     </section>
 
     <!-- TAB 2: BEST MODS ON A BASE MODEL & CATEGORY WINNERS -->
     <section class="tab-panel" id="tab-winners">
       <div class="card">
+        <div class="config-vehicle-bar" style="margin-bottom:12px;">
+          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+            <span class="config-vehicle-label">Select Truck:</span>
+            <div class="vehicle-switcher" aria-label="Select Truck"></div>
+          </div>
+        </div>
         <div class="card-header">
           <div>
-            <h3 style="margin:0;">1. Best &amp; Worst Single Mods Done to a Stock Ridgeline (70 mph)</h3>
-            <div class="hint" style="margin-top:2px;">Every individual accessory or lift/tire change tested one-at-a-time on the exact same stock truck (Quick Aero 70 mph apples-to-apples screening)</div>
+            <h3 style="margin:0;" id="winners-heading">1. Best &amp; Worst Single Mods Done to a Stock 2020 Honda Ridgeline (70 mph)</h3>
+            <div class="hint" style="margin-top:2px;">Every individual accessory or lift/tire change tested one-at-a-time on the exact same stock truck (apples-to-apples 70 mph 0° screening)</div>
           </div>
           <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
             <label class="v3d-inline">
@@ -143,36 +104,35 @@
       </div>
     </section>
 
-    <!-- TAB 3: 3D WIND TUNNEL & RUN RESULTS -->
+    <!-- DETAIL VIEW: SLICES & 3D WIND TUNNEL (Entered via "Select This →") -->
     <section class="tab-panel" id="tab-results">
       <div class="results-toolbar card">
-        <div class="card-header" style="margin-bottom:0;">
+        <div class="card-header" style="margin-bottom:0;flex-wrap:wrap;gap:10px;">
           <div>
-            <span class="hint" style="text-transform:uppercase;font-weight:800;letter-spacing:0.5px;">Inspecting Configured Build</span>
+            <span class="hint" style="text-transform:uppercase;font-weight:800;letter-spacing:0.5px;">Selected Wind-Tunnel Run</span>
             <h2 id="res-active-title" style="margin:3px 0 4px;font-size:18px;color:#f8fafc;">Base Truck (Stock)</h2>
             <div id="res-meta-badges" class="meta-badges"></div>
           </div>
           <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-            <button type="button" class="btn-secondary" id="btn-res-back-config">← Change Build in Configurator</button>
-            <button type="button" class="btn-secondary" id="btn-res-open-wb">Analyze W&amp;B / Tip-Over →</button>
+            <button type="button" class="btn-secondary" id="btn-res-back-config">← Back to Configurator</button>
+            <button type="button" class="btn-wb-top" id="btn-res-open-wb">⚖ Weight &amp; Balance / Tip-Over →</button>
           </div>
         </div>
-        <div id="res-quick-switch" class="facet-parts-chips hidden" style="margin-top:10px;padding-top:10px;border-top:1px solid var(--border);"></div>
       </div>
 
       <div id="res-content">
+        <!-- Launch 3D Wind Tunnel & Smoke-Wand Streamers AT THE TOP! -->
+        <div id="res-3d-hero" style="margin-bottom:14px;"></div>
+
         <div class="kpi-grid" id="res-kpis"></div>
 
-        <!-- 6 Paired MRI Slice Boxes + Launch 3D Wind Tunnel -->
+        <!-- 6 Paired MRI Slice Boxes -->
         <div class="card">
           <div class="card-header">
             <h3>Flow Visualizations (6 Side &amp; Top-Down MRI Slice Boxes)</h3>
             <span class="hint">Pick any slice plane per box · Click any image to expand full-screen</span>
           </div>
           <div id="res-renders-grid" class="renders-grid-2"></div>
-
-          <!-- Full-Width Interactive 3D Wind Tunnel Launch Card -->
-          <div id="res-3d-hero" style="margin-top:14px;"></div>
         </div>
 
         <!-- Per-Part Drag Breakdown + Pressure vs Viscous + Highway Speed Curve -->
@@ -222,10 +182,12 @@
               100% live browser physics: computes <strong>3D CG</strong>, <strong>Front/Rear &amp; L/R Axle Loads</strong>, <strong>Coil-Spring Off-Camber Tip-Over Angle</strong>, and <strong>Highway Crosswind Gust Rollover Envelopes</strong> using exact 3D STL centroids and solved CFD lift/side coefficients.
             </p>
             <div style="background:#0d1320;border:1px solid var(--border);border-radius:8px;padding:9px 11px;margin-bottom:10px;">
-              <div class="hint" style="text-transform:uppercase;font-weight:800;letter-spacing:0.4px;font-size:10px;">Active Build from Configurator</div>
-              <div id="wb-active-build-name" style="font-weight:800;font-size:13.5px;color:#f8fafc;margin:3px 0 7px;">Base Truck (Stock)</div>
-              <button type="button" class="btn-xs" id="btn-wb-back-config">← Change Build in Configurator</button>
-              <div id="wb-quick-switch" class="facet-parts-chips hidden" style="margin-top:8px;"></div>
+              <div class="hint" style="text-transform:uppercase;font-weight:800;letter-spacing:0.4px;font-size:10px;">Selected Build</div>
+              <div id="wb-active-build-name" style="font-weight:800;font-size:13.5px;color:#f8fafc;margin:3px 0 8px;">Base Truck (Stock)</div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                <button type="button" class="btn-xs" id="btn-wb-back-results">← Back to Slices &amp; 3D</button>
+                <button type="button" class="btn-xs" id="btn-wb-back-config">← Configurator</button>
+              </div>
             </div>
 
             <div class="row-2">
@@ -290,7 +252,7 @@
           <div class="card">
             <div class="card-header">
               <h3>1. Aircraft-Style Weight &amp; Balance CG Envelope (Gross Weight vs. CG Station)</h3>
-              <span class="hint">Honda Ridgeline AWD GVWR 6,019 lbs · F-GAWR 3,197 · R-GAWR 3,263</span>
+              <span class="hint" id="wb-gawr-hint">2020 Honda Ridgeline AWD GVWR 6,019 lbs · F-GAWR 3,197 · R-GAWR 3,263</span>
             </div>
             <div id="wb-envelope-chart" class="plot-box-md"></div>
           </div>
@@ -324,7 +286,7 @@
       <div class="card" style="max-width:980px;margin:0 auto;">
         <h2>Wind Tunnel Methodology &amp; OpenFOAM CFD Pipeline</h2>
         <p style="color:#cbd5e1;line-height:1.65;">
-          Every aerodynamic number, 2D MRI flow slice, 3D surface pressure map, and smoke-wand streamer in this explorer is computed directly with <strong>OpenFOAM ESI v2606</strong> on a full-scale 3D CAD model of the Mk2 Honda Ridgeline (2017–2026) fitted with watertight 3D models of real overland accessories, racks, campers, lift kits, and oversized tires.
+          Every aerodynamic number, 2D MRI flow slice, 3D surface pressure map, and smoke-wand streamer in this explorer is computed directly with <strong>OpenFOAM ESI v2606</strong> on full-scale 3D CAD models of the <strong>2020 Honda Ridgeline</strong> and <strong>2024 Toyota Tacoma TRD Sport</strong> fitted with watertight 3D models of real overland accessories, racks, campers, lift kits, and oversized tires.
         </p>
         <div class="grid-2" style="margin-top:14px;">
           <div class="card" style="background:#0d1320;">
@@ -347,7 +309,7 @@
         <div class="card" style="background:#0d1320;margin-top:14px;">
           <h3>Base 3D Vehicle Models &amp; Attribution</h3>
           <ul style="color:#cbd5e1;line-height:1.7;padding-left:18px;margin:0;">
-            <li><strong>Honda Ridgeline AWD (Mk2, 2017–2026):</strong> Full-scale watertight 5-ft bed crew cab exterior &amp; underbody STL with separated wheel/tire stance geometry.</li>
+            <li><strong>2020 Honda Ridgeline AWD (Mk2):</strong> Full-scale watertight 5-ft bed crew cab exterior &amp; underbody STL with separated wheel/tire stance geometry.</li>
             <li><strong>2024 Toyota Tacoma TRD Sport 4WD (4th Gen, 2024–2026):</strong> Double Cab 5-ft Short Bed scaled 1:8 → full-scale meters with full ladder chassis, TRD Sport wheels, and toggleable OEM front chin air dam. Starting 3D model credit: <a href="https://cults3d.com/en/3d-model/game/toyota-tacoma-trd-sport-2024" target="_blank" rel="noopener" style="color:#38bdf8;">Toyota Tacoma TRD Sport 2024 on Cults3D ↗</a>.</li>
           </ul>
         </div>
@@ -362,6 +324,35 @@
           <a class="btn-secondary" style="text-decoration:none;" href="https://tripofisch.com/fish/boxfish/">About the Yellow Boxfish →</a>
           <a class="btn-secondary" style="text-decoration:none;" href="https://github.com/TripoFisch/CFDplaying" target="_blank" rel="noopener">Source Code on GitHub ↗</a>
         </div>
+      </div>
+    </section>
+
+    <!-- TAB 6: MEGA CHART OF DOOM (COMPLETE SORTABLE RUNS MATRIX) -->
+    <section class="tab-panel" id="tab-megachart">
+      <div class="card">
+        <div class="mega-toolbar">
+          <div>
+            <h2 style="margin:0;font-size:18px;color:#f8fafc;">Mega Chart of Doom <span id="mega-count-badge" class="badge badge-cyan" style="margin-left:8px;">0 Runs</span></h2>
+            <div class="hint" style="margin-top:3px;">Every completed CFD run across all vehicles · Click any column header to sort (accessory columns sort by presence first, then A–Z · numeric columns sort high ↔ low)</div>
+          </div>
+          <div class="mega-toolbar-actions">
+            <input type="text" id="mega-search" placeholder="Filter by vehicle, mod, yaw, speed..." style="width:240px;" />
+            <button type="button" class="btn-secondary" id="btn-mega-csv">Export CSV ↓</button>
+          </div>
+        </div>
+
+        <div class="mega-filter-bar">
+          <div class="facet-tier-pills" id="mega-veh-pills"></div>
+          <div class="facet-tier-pills" id="mega-tier-pills">
+            <button type="button" class="facet-tier-btn active" data-mtier="all">All Mesh Tiers</button>
+            <button type="button" class="facet-tier-btn" data-mtier="quick_aero">Quick Aero</button>
+            <button type="button" class="facet-tier-btn" data-mtier="eng_aero">Detailed 2x</button>
+            <button type="button" class="facet-tier-btn" data-mtier="ultimate">ULTIMATE</button>
+          </div>
+          <span class="hint" id="mega-sort-readout" style="margin-left:auto;"></span>
+        </div>
+
+        <div class="mega-table-wrap" id="mega-table-wrap"></div>
       </div>
     </section>
   </main>
@@ -495,6 +486,6 @@
     </div>
   </div>
 
-  <script type="module" src="./app.js?v=17"></script>
+  <script type="module" src="./app.js?v=19"></script>
 </body>
 </html>
