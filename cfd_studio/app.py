@@ -104,7 +104,7 @@ class CreateRunRequest(BaseModel):
     part_ids: list[str]
     part_offsets: dict[str, dict[str, float]] = Field(default_factory=dict)
     stance: dict[str, Any] = Field(default_factory=lambda: {"lift_in": 0.0, "tire_size": "stock"})
-    speed_mph: float = Field(default=70.0, ge=10.0, le=160.0)
+    speed_mph: float = Field(default=70.0, ge=10.0, le=400.0)
     yaw_deg: float = Field(default=0.0, ge=-180.0, le=180.0)
     n_cores: int = Field(default=DEFAULT_CORES, ge=1, le=MAX_CORES)
     rotating_wheels: bool | None = None
@@ -174,7 +174,7 @@ def api_delete_setup(setup_id: str) -> dict[str, Any]:
 class BatchQueueRequest(BaseModel):
     setup_ids: list[str]
     preset: str = "quick_aero"
-    speed_mph: float = Field(default=70.0, ge=10.0, le=160.0)
+    speed_mph: float = Field(default=70.0, ge=10.0, le=400.0)
     yaw_deg: float = Field(default=0.0, ge=-180.0, le=180.0)
     n_cores: int = Field(default=DEFAULT_CORES, ge=1, le=MAX_CORES)
     rotating_wheels: bool | None = None

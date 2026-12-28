@@ -595,6 +595,7 @@ def _stance_label_py(cfg: dict[str, Any], vid: str) -> str:
         "freightliner_century": '41.5"',
         "freightliner_coronado": '41.5"',
         "freightliner_cascadia": '41.5"',
+        "superfastmatt_sf1": '19.7"',
     }
     stock_od = stock_od_map.get(vid, '29.6"')
     parts = []

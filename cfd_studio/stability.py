@@ -635,6 +635,35 @@ VEHICLE_SPECS: dict[str, dict[str, Any]] = {
         "stock_tire_label": "Stock 11R22.5 (41.5\")",
         "source_credit": "https://cults3d.com/en/users/Vheelers/3d-models",
     },
+    "superfastmatt_sf1": {
+        "id": "superfastmatt_sf1",
+        "base_part_id": "sfm_sf1_2025",
+        "name": "2025 SuperFastMatt SF1 Land Speed Streamliner",
+        "short_name": "2025 SuperFastMatt SF1",
+        "subtitle": "Bonneville SCTA I/FS (270 mph) & K/FS (207 mph) Record Streamliner · Sealed Kamm-Tail",
+        "curb_weight_lbs": 1350.0,
+        "gvwr_lbs": 1650.0,
+        "front_gawr_lbs": 800.0,
+        "rear_gawr_lbs": 900.0,
+        "roof_dynamic_limit_lbs": 0.0,
+        "front_weight_frac": 0.48,
+        "stock_cg_height_m": 0.34,
+        "x_front_axle_m": 0.97,
+        "x_rear_axle_m": 4.91,
+        "stock_track_m": 0.36,
+        "unsprung_wheels_lbs": 110.0,
+        "roll_stiffness_nm_rad": 95000.0,
+        "roll_center_z_m": 0.16,
+        "tire_sidewall_factor": 0.98,
+        "max_susp_roll_deg": 4.0,
+        "base_side_area_m2": 3.45,
+        "base_side_cp_x_m": 3.55,
+        "base_side_cp_z_m": 0.44,
+        "base_ref_area_m2": 0.41,
+        "ref_mpg": 45.0,
+        "stock_tire_label": "Stock 19.7\" Bonneville Tires",
+        "source_credit": "https://www.instagram.com/p/DPUe5M3Eivd/",
+    },
 }
 
 BASE_VEHICLE_DEFAULTS: dict[str, Any] = VEHICLE_SPECS["ridgeline_mk2"]
@@ -690,6 +719,8 @@ def infer_vehicle_id_for_part(part: dict[str, Any]) -> str:
         return "freightliner_coronado"
     if pid.startswith("fl_cas") or pid.startswith("fl_cascadia") or "cascadia" in name:
         return "freightliner_cascadia"
+    if pid.startswith("sfm_") or "superfastmatt" in name or "sf1" in name:
+        return "superfastmatt_sf1"
     return "ridgeline_mk2"
 
 

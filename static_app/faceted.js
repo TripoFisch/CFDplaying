@@ -68,6 +68,7 @@ const STOCK_TIRE_BY_VEHICLE = {
   freightliner_century: '41.5" (11R22.5)',
   freightliner_coronado: '41.5" (11R22.5)',
   freightliner_cascadia: '41.5" (11R22.5)',
+  superfastmatt_sf1: '19.7" Bonneville',
 };
 
 export function stockTireLabel(vehicleId = null) {
@@ -235,6 +236,7 @@ const KNOWN_BASE_PART_IDS = new Set([
   'raptor2022', 'silverado2022', 'gladiator2020', 'bronco1987', 'f150_1987',
   'f350_1987', 'cherokee1984', 'elcamino1974', 'plymouth1958', 'plymouth1950',
   'caterham2008', 'kwk100_1986', 'fl_fla_1990', 'fl_century_2004', 'fl_coronado_2012', 'fl_cascadia_2016',
+  'sfm_sf1_2025',
 ]);
 
 export function getRunModPartIds(run, partsById) {
