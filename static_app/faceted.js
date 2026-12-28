@@ -1,0 +1,659 @@
+// Shared Faceted Build Configurator & Canonical Naming Engine
+// Used by both live TruckCFD Studio (web/app.js) and the Tripofisch.com Static Explorer.
+
+export const FACET_GROUPS = [
+  { id: 'vehicle', label: 'Vehicle', icon: '🚗', exclusive: true },
+  { id: 'stance', label: 'Stance (Lift & Tires)', icon: '🛞', exclusive: true },
+  { id: 'covers', label: 'Bed Covers & Campers', icon: '🏕', exclusive: false },
+  { id: 'bed_racks', label: 'Bed Racks', icon: '🧱', exclusive: false },
+  { id: 'roof_racks', label: 'Roof Racks & Crossbars', icon: '📏', exclusive: false },
+  { id: 'cargo_tents', label: 'Tents, Boxes & Roof Cargo', icon: '⛺', exclusive: false },
+  { id: 'exterior_hitch', label: 'Exterior, Armor & Hitch', icon: '🛡', exclusive: false },
+];
+
+export const PRESET_META = {
+  quick_aero: { short: 'Quick Aero', tier: 1, cls: 'tier-quick' },
+  eng_aero: { short: 'Detailed 2x', tier: 2, cls: 'tier-eng' },
+  fine_aero: { short: 'Ultra-Fine', tier: 3, cls: 'tier-fine' },
+  whistle_hunter: { short: 'Whistle IDDES', tier: 3, cls: 'tier-whistle' },
+  roof_zoom_whistle: { short: 'Roof Zoom IDDES', tier: 2, cls: 'tier-whistle' },
+  ultimate: { short: 'ULTIMATE', tier: 4, cls: 'tier-ultimate' },
+};
+
+export const TIRE_SHORT_MAP = {
+  stock: 'Stock Tires',
+  at_30_5: '30.5" A/T Tires',
+  at_31_6: '31.6" A/T Tires',
+  mt_32_5: '32.5" M/T Tires',
+  at_33_0: '33.0" A/T Tires',
+  mt_35_0: '35.0" M/T Tires',
+};
+
+export function presetInfo(preset) {
+  return PRESET_META[preset] || { short: preset || 'Aero', tier: 1, cls: 'tier-quick' };
+}
+
+export function normalizeStanceObj(st) {
+  const lift = Math.max(0, Math.min(6, Math.round((parseFloat(st?.lift_in || 0) || 0) * 4) / 4));
+  const rawTire = String(st?.tire_size || st?.tire_preset || 'stock');
+  const tire = TIRE_SHORT_MAP[rawTire] ? rawTire : 'stock';
+  return { lift_in: lift, tire_size: tire };
+}
+
+export function stanceKeyFromConfig(cfg) {
+  const st = normalizeStanceObj(cfg?.stance);
+  if (st.lift_in <= 0.001 && st.tire_size === 'stock') return 'stock';
+  return `lift_${st.lift_in.toFixed(2)}__${st.tire_size}`;
+}
+
+const STOCK_TIRE_BY_VEHICLE = {
+  ridgeline_mk2: '29.6"',
+  tacoma_2024: '31.6"',
+  civic_1991: '21.6"',
+  wrangler_2022: '33.5"',
+  forester_2017: '27.5"',
+  raptor_2022: '36.1"',
+  silverado_2022: '35.4"',
+  gladiator_2020: '36.6"',
+  bronco_1987: '29.7"',
+  f150_1987: '29.7"',
+  f350_1987: '31.6"',
+  cherokee_1984: '28.3"',
+  elcamino_1974: '26.0"',
+  plymouth_1958: '26.5"',
+  plymouth_1950: '27.3"',
+};
+
+export function stockTireLabel(vehicleId = null) {
+  if (!vehicleId) return null;
+  return STOCK_TIRE_BY_VEHICLE[vehicleId] || '29.6"';
+}
+
+export function stanceLabelFromKey(key, vehicleId = null) {
+  const stockOd = stockTireLabel(vehicleId);
+  const stockStr = stockOd ? `${stockOd} Tires` : 'Stock Tires';
+  if (!key || key === 'stock') return `Stock Height · ${stockStr}`;
+  const m = key.match(/^lift_([\d.]+)__(.+)$/);
+  if (!m) return key;
+  const lift = parseFloat(m[1]);
+  const tire = m[2];
+  const parts = [];
+  if (lift > 0.001) parts.push(`${lift % 1 === 0 ? lift.toFixed(1) : lift}" Lift`);
+  if (tire !== 'stock') parts.push(TIRE_SHORT_MAP[tire] || tire);
+  else if (lift > 0.001) parts.push(stockOd ? `Stock ${stockOd} Tires` : 'Stock Tires');
+  return parts.join(' + ') || `Stock Height · ${stockStr}`;
+}
+
+export function speedKeyFromConfig(cfg) {
+  return String(Math.round(parseFloat(cfg?.speed_mph ?? 70) || 70));
+}
+
+export function speedLabelFromKey(key) {
+  if (!key || key === 'all') return 'All Speeds';
+  return `${key} mph`;
+}
+
+export function yawKeyFromConfig(cfg) {
+  const rawYaw = Math.round((parseFloat(cfg?.yaw_deg ?? 0) || 0) * 10) / 10;
+  const yaw = Object.is(rawYaw, -0) || Math.abs(rawYaw) < 0.05 ? 0 : rawYaw;
+  return String(yaw);
+}
+
+export function yawLabelFromKey(key) {
+  if (!key || key === 'all') return 'All Yaw';
+  const yawDeg = parseFloat(key) || 0;
+  const yAbs = Math.abs(yawDeg);
+  if (yAbs < 0.05) return '0° Calm';
+  if (Math.abs(yAbs - 180) < 0.5) return '180° Tailwind';
+  const yTxt = `${yawDeg > 0 ? '+' : ''}${Number.isInteger(yawDeg) ? yawDeg.toFixed(0) : yawDeg.toFixed(1)}°`;
+  if (Math.abs(yAbs - 90) < 0.5) return `${yTxt} Broadside`;
+  if (yAbs > 105) return `${yTxt} Rear Qtr`;
+  return yAbs >= 35 ? `${yTxt} Gust` : `${yTxt} Crosswind`;
+}
+
+export function windKeyFromConfig(cfg) {
+  return `${speedKeyFromConfig(cfg)}_${yawKeyFromConfig(cfg)}`;
+}
+
+export function parseWindKey(key) {
+  const [sStr, yStr] = String(key || '70_0').split('_');
+  const speedMph = parseFloat(sStr) || 70;
+  const yawDeg = parseFloat(yStr) || 0;
+  return { speedMph, yawDeg };
+}
+
+export function windLabelFromKey(key) {
+  if (!key || key === 'all') return 'All Wind / Yaw';
+  const { speedMph, yawDeg } = parseWindKey(key);
+  const yAbs = Math.abs(yawDeg);
+  const yTxt = `${yawDeg > 0 ? '+' : ''}${Number.isInteger(yawDeg) ? yawDeg.toFixed(0) : yawDeg.toFixed(1)}°`;
+  if (yAbs < 0.05) {
+    return speedMph === 70 ? '0° Calm (70 mph)' : `0° Calm (${speedMph} mph)`;
+  }
+  const kind = yAbs >= 35 ? 'Gust' : 'Crosswind';
+  return speedMph === 70 ? `${yTxt} ${kind}` : `${yTxt} ${kind} (${speedMph} mph)`;
+}
+
+export function shortPartName(name = '') {
+  let s = String(name).trim();
+  const replacements = [
+    [/^Honda OEM Hard Tri-Fold Tonneau Cover$/i, 'OEM Hard Tri-Fold Tonneau'],
+    [/^BAKFlip MX4 Flush Low-Profile Folding Tonneau Cover$/i, 'BAKFlip MX4 Flush Tonneau'],
+    [/^Softopper Folding Canvas Truck Cap \(Cab-Height\)$/i, 'Softopper Canvas Cap'],
+    [/^Thule Motion 3 XL Roof Cargo Box \(84\.7x35x17in\)$/i, 'Thule Motion 3 XL Box'],
+    [/^JSport Plateau 2\.0 Roof Rack \(60x50\.5in Cab Platform\)$/i, 'JSport Plateau 2.0 Roof Rack'],
+    [/^Thule WingBar Evo Crossbars \(Aero Teardrop\)$/i, 'Thule WingBar Evo Crossbars'],
+    [/^Yakima LockNLoad Platform Rack \(55x49in Flat Tray\)$/i, 'Yakima LockNLoad Platform'],
+    [/^Front Runner Slimline II Over-Bed Rack \(62x53in\)$/i, 'Front Runner Slimline II Bed Rack'],
+    [/^Honda OEM Die-Cast Running Boards \(5\.25in Flush\)$/i, 'OEM Die-Cast Running Boards'],
+    [/^Go Rhino RB20 Running Boards \(7\.5in Wide Raptor-Style\)$/i, 'Go Rhino RB20 Boards (7.5")'],
+    [/^N-FAB Podium Hoop Drop Steps \(4 Drop Hoops\)$/i, 'N-FAB Podium Drop Steps'],
+    [/^Tyger Rider 3\.5in Oval Nerf Bars \(Pair\)$/i, 'Tyger Rider 3.5" Oval Bars'],
+    [/^No-Lo Designs Full Underbody Skid Plate Kit \(Front\+Mid\+Tank\)$/i, 'No-Lo Underbody Skid Plates'],
+    [/^Hard Fiberglass Camper Shell \(ARE \/ Leer Cab-Height\)$/i, 'Hard Fiberglass Cap (ARE/Leer)'],
+    [/^WildTop Soft Truck Cap \(Closed w\/ Top Rack\)$/i, 'WildTop Soft Cap (Closed)'],
+    [/^WildTop Soft Truck Cap \(Safari Mode — Sides Rolled Up\)$/i, 'WildTop Soft Cap (Safari)'],
+    [/^MilesRunner V2 Inflatable Camper Shell$/i, 'MilesRunner V2 Inflatable Cap'],
+    [/^FLATED Air-Topper Mid-Short HR MR53 \(Mid-Rise\)$/i, 'FLATED Air-Topper MR53'],
+    [/^GAIA Campers Ridgeline Pop-Up Camper \(Closed\)$/i, 'GAIA Pop-Up Camper'],
+    [/^Honda OEM Bed Extender \(Stowed Inside Bed\)$/i, 'OEM Bed Extender (Stowed)'],
+    [/^Honda OEM Bed Extender \(Flipped Out \+16in\)$/i, 'OEM Bed Extender (Flipped Out)'],
+    [/^TRUKD V2 Bed Rack \(12\.5in Low\)$/i, 'TRUKD V2 Rack (12.5" Low)'],
+    [/^TRUKD V2 Bed Rack \(18\.5in Mid\)$/i, 'TRUKD V2 Rack (18.5" Mid)'],
+    [/^TRUKD V2 Bed Rack \(24\.5in High\)$/i, 'TRUKD V2 Rack (24.5" High)'],
+    [/^TRUKD V2 Bed Rack \(Double-Decker 12\.5\+24\.5in\)$/i, 'TRUKD V2 Double-Decker Rack'],
+    [/^Vantech 19in Bed Rack \(Open Holes & Ends\)$/i, 'Vantech 19" Bed Rack (Open)'],
+    [/^Vantech 19in Bed Rack \(Sealed Holes & Ends\)$/i, 'Vantech 19" Bed Rack (Sealed)'],
+    [/^Honda OEM Roof Rails & Crossbars \(Pair\)$/i, 'OEM Roof Rails & Crossbars'],
+    [/^No-Lo Cleaver Roof Rack \(Open T-Slots\)$/i, 'No-Lo Cleaver Roof Rack'],
+    [/^No-Lo Cleaver Roof Rack \(Sealed Slots & Fairing\)$/i, 'No-Lo Cleaver (Sealed)'],
+    [/^No-Lo Cleaver Roof Rack \(Top Rungs T-Slots Sealed Only\)$/i, 'No-Lo Cleaver (Top Sealed)'],
+    [/^Aluminum Wedge RTT \(82x50x7in — 12\.5in Low Rack\)$/i, 'Aluminum Wedge RTT (Low)'],
+    [/^Aluminum Wedge RTT \(82x50x7in — 18\.5in Mid Rack\)$/i, 'Aluminum Wedge RTT (Mid)'],
+    [/^Aluminum Wedge RTT \(82x50x7in — 24\.5in High Cab-Over\)$/i, 'Aluminum Wedge RTT (High)'],
+    [/^Soft-Shell Fold-Out RTT \(56x48x13in Boxy Cover\)$/i, 'Soft-Shell Fold-Out RTT'],
+    [/^Yakima GrandTour Lo Cargo Box \(91x37x10\)$/i, 'Yakima GrandTour Lo Box'],
+    [/^Honda OEM Roof Basket \(38\.5x31x9 in\)$/i, 'OEM Roof Basket'],
+    [/^OpenRoad 78in 270-Deg Awning \(Stowed\)$/i, 'OpenRoad 270° Awning'],
+    [/^Gazelle T4 4-Person Hub Tent \(Stowed 67\.5x8x8\)$/i, 'Gazelle T4 Tent (Stowed)'],
+    [/^5-Gal Octagonal Hot Water Tank \(44\.5in, 5\.7deg offset\)$/i, '5-Gal Roof Water Tank'],
+    [/^Honda OEM Sunroof Wind Deflector Visor$/i, 'OEM Sunroof Wind Visor'],
+    [/^Honda OEM Hood Air Deflector \/ Bug Shield \(Optional\)$/i, 'OEM Hood Bug Shield'],
+    [/^Door Window Rain Guards \/ Vent Visors \(Set of 4\)$/i, 'Window Rain Guards (4pc)'],
+    [/^Honda OEM Splash Guards \/ Mud Flaps \(Set of 4\)$/i, 'OEM Mud Flaps (4pc)'],
+    [/^A-Pillar Ditch Lights \(Pair of 3in LED Pods\)$/i, 'A-Pillar 3" Ditch Lights'],
+    [/^Front 3in Bull Bar & Skid Plate$/i, 'Front 3" Bull Bar & Skid'],
+    [/^Ionic 3in Black Nerf Bars \(Pair\)$/i, 'Ionic 3" Nerf Bars'],
+    [/^Rear 35in Chrome Hitch Step Bar$/i, 'Rear 35" Hitch Step Bar'],
+    [/^Rear Hitch Cargo Carrier \(60x20in — Empty Basket\)$/i, 'Hitch Cargo Carrier (Empty)'],
+    [/^Rear Hitch Cargo Carrier \(60x20in — Loaded Totes & Cooler\)$/i, 'Hitch Cargo Carrier (Loaded)'],
+    [/^Rear Hitch 2-Bike Tray Rack \(w\/ 2 Mountain Bikes\)$/i, 'Hitch 2-Bike Rack (2 MTBs)'],
+    [/^Bed Diamond-Plate Toolbox$/i, 'Bed Diamond Toolbox'],
+    [/^Toyota OEM Front Chin Air Dam/i, 'OEM Front Chin Air Dam'],
+    [/^Toyota OEM Hard Tri-Fold Tonneau/i, 'OEM Hard Tri-Fold Tonneau (PT954)'],
+    [/^Toyota OEM Predator Tube Steps/i, 'OEM Predator Tube Steps (Drop Hoops)'],
+    [/^Toyota OEM Cast Aluminum Running Boards/i, 'OEM Cast Aluminum Boards (5.5")'],
+    [/^Toyota OEM 5in Oval Tube Steps/i, 'OEM 5" Oval Tube Steps'],
+    [/^Toyota OEM Mud Guards/i, 'OEM Mud Guards (4pc)'],
+    [/^Toyota OEM \/ ARB Trailhunter Roof Rack/i, 'OEM Trailhunter Roof Rack'],
+    [/^Toyota OEM Hood Air Deflector/i, 'OEM Hood Bug Shield'],
+    [/^Toyota OEM Rock Rails/i, 'OEM Rock Rails / Sliders'],
+    [/^Toyota OEM Bed Extender \(Stowed/i, 'OEM Bed Extender (Stowed)'],
+    [/^Toyota OEM Bed Extender \(Flipped/i, 'OEM Bed Extender (Flipped Out)'],
+  ];
+  for (const [rx, rep] of replacements) {
+    if (rx.test(s)) return rep;
+  }
+  return s.replace(/\s*\(Optional\)/i, '').replace(/\s*\(Set of 4\)/i, '');
+}
+
+export function classifyPartFacet(part) {
+  const n = (part?.name || '').toLowerCase();
+  if (/tonneau|camper|fiberglass|wildtop|milesrunner|flated|gaia|softopper|toolbox|bed extender/.test(n)) {
+    return 'covers';
+  }
+  if (/trukd|vantech|slimline|over-bed/.test(n)) {
+    return 'bed_racks';
+  }
+  if (/cleaver|roof rails|crossbar|plateau|wingbar|locknload|trailhunter.*roof|roof rack/.test(n)) {
+    return 'roof_racks';
+  }
+  if (/rtt|grandtour|motion 3|cargo box|roof basket|awning|gazelle|water tank|tent/.test(n)) {
+    return 'cargo_tents';
+  }
+  return 'exterior_hitch';
+}
+
+const KNOWN_BASE_PART_IDS = new Set([
+  '2dba0a5255', 'tacoma2024', 'civic1991', 'wrangler2022', 'forester2017',
+  'raptor2022', 'silverado2022', 'gladiator2020', 'bronco1987', 'f150_1987',
+  'f350_1987', 'cherokee1984', 'elcamino1974', 'plymouth1958', 'plymouth1950',
+]);
+
+export function getRunModPartIds(run, partsById) {
+  const raw = run?.part_ids || [];
+  const mods = [];
+  for (const pid of raw) {
+    const p = partsById.get(pid);
+    if (p) {
+      if (p.role !== 'base') mods.push(pid);
+    } else if (!KNOWN_BASE_PART_IDS.has(pid)) {
+      mods.push(pid);
+    }
+  }
+  return mods.sort();
+}
+
+export function getRunPartNames(run, partsById) {
+  return getRunModPartIds(run, partsById).map(id => shortPartName(partsById.get(id)?.name || id));
+}
+
+export function canonicalBuildTitle(run, partsById) {
+  const modIds = getRunModPartIds(run, partsById);
+  const stKey = stanceKeyFromConfig(run?.config);
+  const vehId = run?.vehicle_id || run?.config?.vehicle_id || null;
+  const stShort = stKey === 'stock' ? '' : stanceLabelFromKey(stKey, vehId);
+
+  if (modIds.length === 0) {
+    return stShort ? `Base Truck + ${stShort}` : 'Base Truck (Stock)';
+  }
+  const names = modIds.map(id => shortPartName(partsById.get(id)?.name || id));
+  if (names.length > 4) {
+    // Clean, transparent summary of actual mounted parts (no insider nicknames)
+    const head = names.slice(0, 3).join(' + ');
+    const rest = names.length - 3;
+    return `${stShort ? `${stShort} + ` : ''}${head} + ${rest} more (${names.length} mods)`;
+  }
+  if (stShort) names.unshift(stShort);
+  return names.join(' + ');
+}
+
+export function canonicalRunLabel(run, partsById, { includePreset = true, includeSpeed = false } = {}) {
+  const title = canonicalBuildTitle(run, partsById);
+  const parts = [title];
+  const spd = Math.round(parseFloat(run?.config?.speed_mph || 70) || 70);
+  const yaw = parseFloat(run?.config?.yaw_deg || 0) || 0;
+  if (spd !== 70) parts.push(`(${spd} mph)`);
+  if (Math.abs(yaw) >= 0.5) parts.push(`(Yaw ${yaw > 0 ? '+' : ''}${yaw.toFixed(0)}°)`);
+  if (includePreset) parts.push(`[${presetInfo(run?.preset).short}]`);
+  if (includeSpeed && spd === 70) {
+    parts.push(`${spd} mph`);
+  }
+  return parts.join(' ');
+}
+
+/**
+ * Build a faceted index across all completed runs & parts (single- or multi-vehicle).
+ */
+export function buildFacetIndex(completedRuns, parts, vehicles = null) {
+  const partsById = new Map((parts || []).map(p => [p.id, p]));
+  const modParts = (parts || []).filter(p => p.role !== 'base');
+  const vehiclesList = Array.isArray(vehicles) ? vehicles : [];
+  const vehMap = new Map(vehiclesList.map(v => [v.id, v]));
+  const multiVehicle = vehiclesList.length > 1;
+
+  // Normalize each run into a compact record
+  const records = (completedRuns || [])
+    .filter(r => r.status === 'completed' || r.metrics?.cd !== undefined)
+    .map(r => {
+      const modIds = getRunModPartIds(r, partsById);
+      const stKey = stanceKeyFromConfig(r.config);
+      const pInfo = presetInfo(r.preset);
+      const vehicleId = r.vehicle_id || r.config?.vehicle_id || 'ridgeline_mk2';
+      const vspec = vehMap.get(vehicleId);
+      const yawDeg = Math.round((parseFloat(r.config?.yaw_deg || 0) || 0) * 10) / 10;
+      const speedMph = Math.round(parseFloat(r.config?.speed_mph || 70) || 70);
+      const speedKey = speedKeyFromConfig(r.config);
+      const yawKey = yawKeyFromConfig(r.config);
+      const windKey = windKeyFromConfig(r.config);
+      return {
+        run: r,
+        id: r.id,
+        vehicleId,
+        vehicleLabel: vspec?.short_name || vspec?.name || vehicleId,
+        modIds,
+        modSet: new Set(modIds),
+        stanceKey: stKey,
+        yawDeg,
+        speedMph,
+        speedKey,
+        yawKey,
+        windKey,
+        preset: r.preset || 'quick_aero',
+        presetTier: pInfo.tier,
+        presetShort: pInfo.short,
+        title: canonicalBuildTitle(r, partsById),
+        fullLabel: canonicalRunLabel(r, partsById, { includePreset: true }),
+        buildKey: `${vehicleId}|${stKey}|${modIds.join(',')}`,
+      };
+    });
+
+  // Collect all speeds present in completed runs (highest speed first, e.g. 70, 50, 20 mph)
+  const speedKeys = new Set();
+  const yawKeys = new Set();
+  for (const rec of records) {
+    speedKeys.add(rec.speedKey);
+    yawKeys.add(rec.yawKey);
+  }
+  const speedOptions = Array.from(speedKeys)
+    .sort((a, b) => parseFloat(b) - parseFloat(a))
+    .map(key => ({
+      id: key,
+      speedMph: parseFloat(key),
+      label: speedLabelFromKey(key),
+    }));
+
+  // Collect all crosswind yaw angles present in completed runs (0° first, then ascending |yaw|, + before -)
+  const yawOptions = Array.from(yawKeys)
+    .sort((a, b) => {
+      const ya = parseFloat(a) || 0;
+      const yb = parseFloat(b) || 0;
+      if (Math.abs(ya) !== Math.abs(yb)) return Math.abs(ya) - Math.abs(yb);
+      return yb - ya; // +10° before -10°, +20° before -20°
+    })
+    .map(key => {
+      const yawDeg = parseFloat(key) || 0;
+      return {
+        id: key,
+        yawDeg,
+        isYawed: Math.abs(yawDeg) >= 0.05,
+        label: yawLabelFromKey(key),
+      };
+    });
+
+  // Collect all wind/yaw conditions present in completed runs (legacy combined list)
+  const windKeys = new Set();
+  for (const rec of records) windKeys.add(rec.windKey);
+  const windOptions = Array.from(windKeys)
+    .sort((a, b) => {
+      const pa = parseWindKey(a);
+      const pb = parseWindKey(b);
+      const a70 = pa.speedMph === 70 ? 0 : 1;
+      const b70 = pb.speedMph === 70 ? 0 : 1;
+      if (a70 !== b70) return a70 - b70;
+      if (Math.abs(pa.yawDeg) !== Math.abs(pb.yawDeg)) return Math.abs(pa.yawDeg) - Math.abs(pb.yawDeg);
+      if (pa.yawDeg !== pb.yawDeg) return pb.yawDeg - pa.yawDeg; // +10° before -10°
+      return pa.speedMph - pb.speedMph;
+    })
+    .map(key => {
+      const { speedMph, yawDeg } = parseWindKey(key);
+      return {
+        id: key,
+        speedMph,
+        yawDeg,
+        isYawed: Math.abs(yawDeg) >= 0.05,
+        label: windLabelFromKey(key),
+      };
+    });
+
+  // Collect vehicles when multi-vehicle list provided
+  const vehicleOptions = vehiclesList.map(v => ({
+    id: v.id,
+    kind: 'vehicle',
+    group: 'vehicle',
+    label: v.short_name || v.name,
+    fullName: v.name || v.short_name,
+  }));
+
+  // Collect all stances present in completed runs (stock always first)
+  const distinctVehs = new Set(records.map(r => r.vehicleId));
+  const indexVehId = distinctVehs.size === 1 ? Array.from(distinctVehs)[0] : null;
+  const stanceKeys = new Set(['stock']);
+  for (const rec of records) stanceKeys.add(rec.stanceKey);
+  const stanceOptions = Array.from(stanceKeys)
+    .sort((a, b) => (a === 'stock' ? -1 : b === 'stock' ? 1 : a.localeCompare(b)))
+    .map(key => ({
+      id: key,
+      kind: 'stance',
+      group: 'stance',
+      label: stanceLabelFromKey(key, indexVehId),
+      fullName: stanceLabelFromKey(key, indexVehId),
+    }));
+
+  // Collect all mod parts grouped into the 5 accessory column boxes
+  const groupBuckets = new Map(FACET_GROUPS.map(g => [g.id, []]));
+  groupBuckets.set('vehicle', vehicleOptions);
+  groupBuckets.set('stance', stanceOptions);
+
+function shortVehicleTag(vid, vspec = null) {
+  if (vspec?.tag) return vspec.tag;
+  const raw = (vspec?.short_name || vspec?.name || vid || '').trim();
+  // Strip leading 4-digit year and common make prefixes so "2020 Honda Ridgeline" -> "Ridgeline", "2024 Ford F-150" -> "F-150"
+  const stripped = raw
+    .replace(/^\d{4}\s+/, '')
+    .replace(/^(Honda|Toyota|Ford|Chevrolet|Chevy|GMC|Ram|Nissan|Jeep|Rivian|Subaru|Hyundai|Kia|Tesla)\s+/i, '')
+    .replace(/\s+(AWD|4WD|RWD|TRD\s+Sport|Mk\d+|\([^)]*\)).*$/i, '')
+    .trim();
+  return stripped || raw || vid;
+}
+
+  for (const p of modParts) {
+    const grp = classifyPartFacet(p);
+    const pVid = p.vehicle_id || 'ridgeline_mk2';
+    const vspec = vehMap.get(pVid);
+    const vShort = vspec?.short_name || vspec?.name || pVid;
+    const shortTag = shortVehicleTag(pVid, vspec);
+    groupBuckets.get(grp).push({
+      id: p.id,
+      kind: 'part',
+      group: grp,
+      vehicleId: pVid,
+      vehicleTag: shortTag,
+      baseLabel: shortPartName(p.name),
+      label: shortPartName(p.name),
+      fullName: `${p.name}${multiVehicle ? ` (${vShort})` : ''}`,
+      category: p.category,
+    });
+  }
+  for (const g of FACET_GROUPS) {
+    if (g.id === 'stance' || g.id === 'vehicle') continue;
+    const list = groupBuckets.get(g.id);
+    list.sort((a, b) => a.baseLabel.localeCompare(b.baseLabel) || (a.vehicleTag || '').localeCompare(b.vehicleTag || ''));
+  }
+
+  return { partsById, records, groupBuckets, speedOptions, yawOptions, windOptions, multiVehicle };
+}
+
+/**
+ * Evaluate compatibility for the current selection:
+ *   selectedVehicle: null (unconstrained) OR specific vehicleId
+ *   selectedStance: null (unconstrained) OR specific stanceKey
+ *   selectedPartIds: Set<string>
+ *   tierFilter: 'all' | preset string
+ *   speedFilter: 'all' | speedKey string (e.g. '70', '50', '20')
+ *   yawFilter: 'all' | yawKey string (e.g. '0', '10', '-10', '20', '-20', '45')
+ */
+export function evaluateFacetState(index, {
+  selectedVehicle = null,
+  selectedStance = null,
+  selectedPartIds = new Set(),
+  tierFilter = 'all',
+  speedFilter = 'all',
+  yawFilter = 'all',
+  windFilter = 'all',
+} = {}) {
+  const tierPool = tierFilter === 'all'
+    ? index.records
+    : index.records.filter(rec => rec.preset === tierFilter);
+
+  const matchesSelection = (rec, vehicleId, stanceKey, partSet) => {
+    if (vehicleId && rec.vehicleId !== vehicleId) return false;
+    if (stanceKey && rec.stanceKey !== stanceKey) return false;
+    for (const pid of partSet) {
+      if (!rec.modSet.has(pid)) return false;
+    }
+    return true;
+  };
+
+  // Cross-filter Speed against current Yaw + Vehicle + Stance + Parts + Tier
+  const yawFilteredTierPool = yawFilter === 'all'
+    ? tierPool
+    : tierPool.filter(rec => rec.yawKey === yawFilter);
+  const allSpeedCompatibleCount = yawFilteredTierPool.filter(rec => matchesSelection(rec, selectedVehicle, selectedStance, selectedPartIds)).length;
+  const speedOptions = (index.speedOptions || []).map(s => {
+    const isSelected = speedFilter === s.id;
+    const matching = yawFilteredTierPool.filter(rec => rec.speedKey === s.id && matchesSelection(rec, selectedVehicle, selectedStance, selectedPartIds));
+    return {
+      ...s,
+      selected: isSelected,
+      available: isSelected || matching.length > 0,
+      runCount: matching.length,
+    };
+  });
+
+  // Cross-filter Yaw against current Speed + Vehicle + Stance + Parts + Tier
+  const speedFilteredTierPool = speedFilter === 'all'
+    ? tierPool
+    : tierPool.filter(rec => rec.speedKey === speedFilter);
+  const allYawCompatibleCount = speedFilteredTierPool.filter(rec => matchesSelection(rec, selectedVehicle, selectedStance, selectedPartIds)).length;
+  const yawOptions = (index.yawOptions || []).map(y => {
+    const isSelected = yawFilter === y.id;
+    const matching = speedFilteredTierPool.filter(rec => rec.yawKey === y.id && matchesSelection(rec, selectedVehicle, selectedStance, selectedPartIds));
+    return {
+      ...y,
+      selected: isSelected,
+      available: isSelected || matching.length > 0,
+      runCount: matching.length,
+    };
+  });
+
+  // Final active pool after Tier + Speed + Yaw (plus optional legacy windFilter)
+  let pool = tierPool;
+  if (speedFilter !== 'all') pool = pool.filter(rec => rec.speedKey === speedFilter);
+  if (yawFilter !== 'all') pool = pool.filter(rec => rec.yawKey === yawFilter);
+  if (windFilter !== 'all') pool = pool.filter(rec => rec.windKey === windFilter);
+
+  // All runs compatible with current selection (superset of selected parts + matching vehicle & stance)
+  const compatibleRuns = pool.filter(rec => matchesSelection(rec, selectedVehicle, selectedStance, selectedPartIds));
+
+  // Determine effective single vehicle if selected or uniquely implied by selected parts
+  let effVehicleId = selectedVehicle;
+  if (!effVehicleId && compatibleRuns.length > 0) {
+    const vids = new Set(compatibleRuns.map(r => r.vehicleId));
+    if (vids.size === 1) effVehicleId = Array.from(vids)[0];
+  }
+
+  // Exact match runs (same modIds AND same stance, treating null stance as 'stock')
+  // Sort: 70 mph calm 0° yaw first, then highest preset tier, then ascending |yaw|, then alternate speeds
+  const effStance = selectedStance || 'stock';
+  const exactRuns = compatibleRuns
+    .filter(rec => rec.stanceKey === effStance && rec.modIds.length === selectedPartIds.size)
+    .sort((a, b) => {
+      const a70 = a.speedMph === 70 ? 0 : 1;
+      const b70 = b.speedMph === 70 ? 0 : 1;
+      if (a70 !== b70) return a70 - b70;
+      const aCalm = Math.abs(a.yawDeg) < 0.5 ? 0 : 1;
+      const bCalm = Math.abs(b.yawDeg) < 0.5 ? 0 : 1;
+      if (aCalm !== bCalm) return aCalm - bCalm;
+      if (a.yawDeg !== b.yawDeg) return Math.abs(a.yawDeg) - Math.abs(b.yawDeg) || a.yawDeg - b.yawDeg;
+      return b.presetTier - a.presetTier;
+    });
+
+  // Build option states for every column box (include Vehicle box only when multi-vehicle options exist)
+  const activeGroups = FACET_GROUPS.filter(g => g.id !== 'vehicle' || (index.groupBuckets.get('vehicle')?.length || 0) > 0);
+  const columns = activeGroups.map(g => {
+    let rawOpts = index.groupBuckets.get(g.id) || [];
+
+    // When a specific Vehicle is selected, scope the 5 accessory boxes & stances cleanly to that vehicle's catalog!
+    if (selectedVehicle && g.id !== 'vehicle' && g.id !== 'stance') {
+      rawOpts = rawOpts.filter(opt => opt.vehicleId === selectedVehicle);
+    } else if (selectedVehicle && g.id === 'stance') {
+      const vehStances = new Set(['stock']);
+      for (const r of index.records) {
+        if (r.vehicleId === selectedVehicle) vehStances.add(r.stanceKey);
+      }
+      rawOpts = rawOpts.filter(opt => vehStances.has(opt.id));
+    }
+
+    const options = rawOpts.map(opt => {
+      if (opt.kind === 'vehicle') {
+        const isSelected = selectedVehicle === opt.id;
+        if (selectedVehicle && !isSelected) {
+          return { ...opt, selected: false, available: false, runCount: 0 };
+        }
+        const matching = pool.filter(rec => matchesSelection(rec, opt.id, selectedStance, selectedPartIds));
+        return {
+          ...opt,
+          selected: isSelected,
+          available: isSelected || matching.length > 0,
+          runCount: matching.length,
+        };
+      }
+      if (opt.kind === 'stance') {
+        const isSelected = selectedStance === opt.id;
+        const label = stanceLabelFromKey(opt.id, effVehicleId);
+        // Once a stance is selected, other stances are mutually exclusive — gray them out until unselected!
+        if (selectedStance && !isSelected) {
+          return {
+            ...opt,
+            label,
+            fullName: label,
+            selected: false,
+            available: false,
+            runCount: 0,
+          };
+        }
+        // Available if at least 1 run in pool has this stance AND all currently selectedVehicle + selectedPartIds
+        const matching = pool.filter(rec => matchesSelection(rec, selectedVehicle, opt.id, selectedPartIds));
+        return {
+          ...opt,
+          label,
+          fullName: label,
+          selected: isSelected,
+          available: isSelected || matching.length > 0,
+          runCount: matching.length,
+        };
+      } else {
+        const isSelected = selectedPartIds.has(opt.id);
+        const showTag = index.multiVehicle && !selectedVehicle;
+        const label = opt.baseLabel;
+        if (isSelected) {
+          return {
+            ...opt,
+            label,
+            showVehicleTag: showTag,
+            selected: true,
+            available: true,
+            runCount: compatibleRuns.length,
+          };
+        }
+        // Check if adding this part keeps >= 1 compatible run!
+        const nextSet = new Set(selectedPartIds);
+        nextSet.add(opt.id);
+        const matching = pool.filter(rec => matchesSelection(rec, selectedVehicle, selectedStance, nextSet));
+        return {
+          ...opt,
+          label,
+          showVehicleTag: showTag,
+          selected: false,
+          available: matching.length > 0,
+          runCount: matching.length,
+        };
+      }
+    });
+
+    const availCount = options.filter(o => o.available).length;
+    return { ...g, options, availCount };
+  });
+
+  // Deduplicate compatibleRuns by buildKey (prefer highest tier per unique build) for subset suggestions
+  const byBuild = new Map();
+  for (const rec of compatibleRuns) {
+    const prev = byBuild.get(rec.buildKey);
+    if (!prev || rec.presetTier > prev.presetTier) byBuild.set(rec.buildKey, rec);
+  }
+  const uniqueCompatibleBuilds = Array.from(byBuild.values())
+    .sort((a, b) => a.modIds.length - b.modIds.length || (a.run.metrics?.drag_n || 0) - (b.run.metrics?.drag_n || 0));
+
+  return {
+    pool,
+    compatibleRuns,
+    exactRuns,
+    uniqueCompatibleBuilds,
+    columns,
+    speedOptions,
+    allSpeedCompatibleCount,
+    yawOptions,
+    allYawCompatibleCount,
+  };
+}

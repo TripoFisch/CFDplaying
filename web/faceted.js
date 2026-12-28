@@ -49,6 +49,19 @@ export function stanceKeyFromConfig(cfg) {
 const STOCK_TIRE_BY_VEHICLE = {
   ridgeline_mk2: '29.6"',
   tacoma_2024: '31.6"',
+  civic_1991: '21.6"',
+  wrangler_2022: '33.5"',
+  forester_2017: '27.5"',
+  raptor_2022: '36.1"',
+  silverado_2022: '35.4"',
+  gladiator_2020: '36.6"',
+  bronco_1987: '29.7"',
+  f150_1987: '29.7"',
+  f350_1987: '31.6"',
+  cherokee_1984: '28.3"',
+  elcamino_1974: '26.0"',
+  plymouth_1958: '26.5"',
+  plymouth_1950: '27.3"',
 };
 
 export function stockTireLabel(vehicleId = null) {
@@ -211,6 +224,12 @@ export function classifyPartFacet(part) {
   return 'exterior_hitch';
 }
 
+const KNOWN_BASE_PART_IDS = new Set([
+  '2dba0a5255', 'tacoma2024', 'civic1991', 'wrangler2022', 'forester2017',
+  'raptor2022', 'silverado2022', 'gladiator2020', 'bronco1987', 'f150_1987',
+  'f350_1987', 'cherokee1984', 'elcamino1974', 'plymouth1958', 'plymouth1950',
+]);
+
 export function getRunModPartIds(run, partsById) {
   const raw = run?.part_ids || [];
   const mods = [];
@@ -218,7 +237,7 @@ export function getRunModPartIds(run, partsById) {
     const p = partsById.get(pid);
     if (p) {
       if (p.role !== 'base') mods.push(pid);
-    } else if (pid !== '2dba0a5255' && pid !== 'tacoma2024') {
+    } else if (!KNOWN_BASE_PART_IDS.has(pid)) {
       mods.push(pid);
     }
   }

@@ -573,7 +573,24 @@ def _stance_label_py(cfg: dict[str, Any], vid: str) -> str:
     }
     if lift <= 0.001 and tire == "stock":
         return ""
-    stock_od = '31.6"' if vid == "tacoma_2024" else '29.6"'
+    stock_od_map = {
+        "ridgeline_mk2": '29.6"',
+        "tacoma_2024": '31.6"',
+        "civic_1991": '21.6"',
+        "wrangler_2022": '33.5"',
+        "forester_2017": '27.5"',
+        "raptor_2022": '36.1"',
+        "silverado_2022": '35.4"',
+        "gladiator_2020": '36.6"',
+        "bronco_1987": '29.7"',
+        "f150_1987": '29.7"',
+        "f350_1987": '31.6"',
+        "cherokee_1984": '28.3"',
+        "elcamino_1974": '26.0"',
+        "plymouth_1958": '26.5"',
+        "plymouth_1950": '27.3"',
+    }
+    stock_od = stock_od_map.get(vid, '29.6"')
     parts = []
     if lift > 0.001:
         parts.append(f'{lift:.1f}" Lift' if lift == int(lift) else f'{lift}" Lift')
@@ -828,8 +845,9 @@ def generate_seo_and_ai_assets(
                 "publisher": {"@id": "https://tripofisch.com/#organization"},
                 "dateModified": generated_iso,
                 "keywords": [
-                    "OpenFOAM CFD", "pickup truck aerodynamics", "Honda Ridgeline drag coefficient",
-                    "2024 Toyota Tacoma aerodynamics", "tonneau cover MPG", "roof rack drag",
+                    "OpenFOAM CFD", "vehicle aerodynamics", "Honda Ridgeline drag coefficient",
+                    "2024 Toyota Tacoma aerodynamics", "1991 Honda Civic drag coefficient",
+                    "2022 Jeep Wrangler aerodynamics", "tonneau cover MPG", "roof rack drag",
                     "rooftop tent aerodynamics", "crosswind yaw CFD", "CdA", "Boxfish",
                 ],
                 "variableMeasured": [
@@ -995,7 +1013,7 @@ def generate_seo_and_ai_assets(
 - **ULTIMATE (~13–17M cells):** Level-4 roof/rack refinement, 3 prism layers, moving road & spinning wheels (`rotatingWallVelocity`), 600-iter RANS + transient IDDES aeroacoustics up to 3.3 kHz with playable virtual microphone WAV recordings.
 
 ## Column & Physics Conventions
-- **Est. Hwy MPG** is computed strictly at 70 mph and ≤45° crosswind yaw against each vehicle's tier-matched 70 mph / 0° stock baseline (21.0 MPG ref for 2020 Honda Ridgeline; 20.0 MPG ref for 2024 Toyota Tacoma TRD Sport).
+- **Est. Hwy MPG** is computed strictly at 70 mph and ≤45° crosswind yaw against each vehicle's tier-matched 70 mph / 0° stock baseline using published EPA highway reference ratings per vehicle.
 - **Yaw Angle:** 0° = calm headwind; +Yaw = wind hitting passenger side; −Yaw = wind hitting driver side; ±90° = broadside; 180° = tailwind.
 - **Absent accessories** are marked `—`; uncomputed or inapplicable metrics explicitly state `Not run`, `Base not run`, or `N/A (<speed/yaw>)`.
 - **Deep links:** Any specific run can be opened directly at `{base_url}/#run=<run_id>`.
