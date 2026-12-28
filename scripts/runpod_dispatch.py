@@ -51,6 +51,10 @@ PREFERRED_CPU_FLAVORS: list[tuple[str, int]] = [
     ("cpu3g", 32),
     ("cpu5c", 16),
     ("cpu3c", 16),
+    ("cpu5g", 16),
+    ("cpu3g", 16),
+    ("cpu5m", 16),
+    ("cpu3m", 16),
 ]
 
 _CLAIM_LOCK = threading.Lock()
@@ -167,6 +171,11 @@ def create_cpu_pod(
         candidates = [("cpu5g", vcpus_override or 32), ("cpu3g", vcpus_override or 32), ("cpu5m", vcpus_override or 32), ("cpu3m", vcpus_override or 32)]
     else:
         candidates = [(f, vcpus_override or v) for f, v in PREFERRED_CPU_FLAVORS]
+        if vcpus_override:
+            # Also allow graceful fallback to 16-vCPU compute/general flavors if all 32-vCPU hosts are sold out
+            for f, v in PREFERRED_CPU_FLAVORS:
+                if (f, v) not in candidates:
+                    candidates.append((f, v))
     startup_sh = (
         "set -e\n"
         "mkdir -p /root/.ssh /run/sshd\n"
