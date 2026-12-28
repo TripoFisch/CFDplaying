@@ -962,6 +962,7 @@ def generate_seo_and_ai_assets(
     <p class="meta">Updated {esc(generated_iso)} · Full-scale OpenFOAM ESI v2606 wind tunnel simulations for {esc(', '.join(veh_names))}. This static semantic HTML table requires zero JavaScript for fast indexing, research, and AI analysis.</p>
     <nav class="links" aria-label="Dataset links">
       <a href="../#megachart">← Open Interactive Sortable Mega Chart</a>
+      <a href="https://tripofisch.com/boxfish/findings/">15-Vehicle Findings Report →</a>
       <a href="../">Interactive 3D Wind Tunnel &amp; Configurator</a>
       <a href="./boxfish_cfd_results.csv" download>Download Full CSV ↓</a>
       <a href="./index.json">Structured JSON Index</a>
@@ -996,6 +997,7 @@ def generate_seo_and_ai_assets(
 > Boxfish (*Ostracion cubicus*) by TripoFisch is an open, full-scale 3D OpenFOAM ESI v2606 computational fluid dynamics (CFD) aerodynamics, crosswind stability, and aeroacoustics database for pickup trucks and aftermarket overland accessories.
 
 - **Interactive Explorer:** {base_url}/
+- **15-Vehicle Engineering Findings Report ("What We Learned"):** https://tripofisch.com/boxfish/findings/
 - **Interactive Mega Chart of Doom:** {base_url}/#megachart
 - **Complete Static HTML Table (Zero-JS, Full Data):** {base_url}/data/mega-chart.html
 - **Full Machine-Readable CSV Dataset:** {base_url}/data/boxfish_cfd_results.csv
