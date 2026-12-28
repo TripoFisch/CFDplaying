@@ -369,8 +369,9 @@ def build_openfoam_case(
     custom_probes = run_config.get("probes")
     probes = custom_probes if custom_probes else compute_default_probes((all_bounds_min, all_bounds_max), mod_bounds)
 
-    # Domain dimensions
+    # Domain dimensions (auto-scale cleanly for 21-22m Class 8 semi-trucks while keeping pickups identical)
     base_cell = float(preset["base_cell_m"])
+    rig_span = max(truck_L, truck_W)
     if is_roof_zoom:
         # Focused virtual wind tunnel around upper cab, windshield, roof rack & top box
         z_floor = round(max(0.15, float(all_bounds_max[2]) - min(1.05, 0.55 * truck_H)), 3)
@@ -384,6 +385,19 @@ def build_openfoam_case(
         dom_zmax = round(float(all_bounds_max[2]) + 1.8 * truck_H, 3)
         # Filter probes above z_floor
         probes = [p for p in probes if p["pos"][2] > dom_zmin + 0.05]
+    elif rig_span > 8.5 or truck_H > 2.6:
+        # Class 8 semi-truck (bobtail or 53-ft trailer): SAE-style wind tunnel with scaled base_cell
+        # so Quick Aero stays ~2.5-4.5M cells and Detailed 2x stays ~5-8M cells on local cfd-compute.
+        scale_f = max(1.0, (max(rig_span, truck_H * 2.2) / 6.2) ** 0.58)
+        base_cell = round(base_cell * scale_f, 4)
+        char_L = min(rig_span, 18.0)
+        side_pad = max(3.0 * min(truck_W, 3.0), 1.05 * truck_W)
+        dom_xmin = round(float(all_bounds_min[0]) - 1.5 * char_L, 3)
+        dom_xmax = round(float(all_bounds_max[0]) + 2.6 * char_L, 3)
+        dom_ymin = round(float(all_bounds_min[1]) - side_pad, 3)
+        dom_ymax = round(float(all_bounds_max[1]) + side_pad, 3)
+        dom_zmin = 0.0
+        dom_zmax = round(max(float(all_bounds_max[2]) * 3.4, 12.0), 3)
     else:
         char_L = max(truck_L, min(truck_W, 4.8))
         side_pad = max(2.4 * min(truck_W, 2.5), 1.45 * truck_W)
@@ -488,7 +502,9 @@ boundary
 
     for p in part_entries:
         slug = p["slug"]
-        lvl = preset["mod_surf_level"] if p["role"] == "mod" else preset["base_surf_level"]
+        b0_p, b1_p = p["bounds_min"], p["bounds_max"]
+        is_large_trailer_mod = (p["role"] == "mod") and (max(b1_p[0] - b0_p[0], b1_p[1] - b0_p[1]) > 6.5)
+        lvl = preset["mod_surf_level"] if (p["role"] == "mod" and not is_large_trailer_mod) else preset["base_surf_level"]
         feat_lvl = lvl[0]
         geom_blocks.append(
             f"""    {slug}.stl
@@ -518,13 +534,15 @@ boundary
         )
 
     # Refinement boxes (scale downstream wake by max(truck_L, min(truck_W, 4.8)) for 90°/135°/180° yaw!)
-    wake_L = max(truck_L, min(truck_W, 4.8))
-    wake_W_pad = max(0.65 * min(truck_W, 2.5), 0.45 * truck_W)
-    wake_min = (round(float(all_bounds_min[0]) - 0.6 * wake_L, 3), round(float(all_bounds_min[1]) - wake_W_pad, 3), dom_zmin)
-    wake_max = (round(float(all_bounds_max[0]) + 2.2 * wake_L, 3), round(float(all_bounds_max[1]) + wake_W_pad, 3), round(float(all_bounds_max[2]) + 0.8 * truck_H, 3))
+    wake_L = min(max(truck_L, min(truck_W, 4.8)), 16.0)
+    wake_W_pad = max(0.65 * min(truck_W, 2.5), 0.40 * truck_W)
+    wake_back_mult = 1.35 if rig_span > 10.0 else 2.2
+    wake_min = (round(float(all_bounds_min[0]) - 0.5 * wake_L, 3), round(float(all_bounds_min[1]) - wake_W_pad, 3), dom_zmin)
+    wake_max = (round(float(all_bounds_max[0]) + wake_back_mult * wake_L, 3), round(float(all_bounds_max[1]) + wake_W_pad, 3), round(float(all_bounds_max[2]) + 0.65 * truck_H, 3))
 
-    near_min = (round(float(all_bounds_min[0]) - 0.25 * truck_L, 3), round(float(all_bounds_min[1]) - 0.30 * truck_W, 3), dom_zmin)
-    near_max = (round(float(all_bounds_max[0]) + 0.65 * truck_L, 3), round(float(all_bounds_max[1]) + 0.30 * truck_W, 3), round(float(all_bounds_max[2]) + 0.35 * truck_H, 3))
+    near_back_mult = 0.45 if rig_span > 10.0 else 0.65
+    near_min = (round(float(all_bounds_min[0]) - 0.22 * min(truck_L, 12.0), 3), round(float(all_bounds_min[1]) - 0.28 * truck_W, 3), dom_zmin)
+    near_max = (round(float(all_bounds_max[0]) + near_back_mult * min(truck_L, 14.0), 3), round(float(all_bounds_max[1]) + 0.28 * truck_W, 3), round(float(all_bounds_max[2]) + 0.30 * truck_H, 3))
 
     # Dedicated high-res roof / windshield / rack box
     if mod_bounds is not None:
@@ -580,11 +598,13 @@ boundary
             levels ((1E15 {preset['roof_box_level']}));
         }}"""
 
-    # Extra tight refinement box around each mod part (for roof rack holes / crossbars!)
+    # Extra tight refinement box around each mod part (for roof rack holes / crossbars; skip huge semi-trailers!)
     for p in part_entries:
         if p["role"] == "mod":
             b0 = p["bounds_min"]
             b1 = p["bounds_max"]
+            if max(b1[0] - b0[0], b1[1] - b0[1]) > 6.5:
+                continue
             pad = 0.12
             box_name = f"modBox_{p['slug']}"
             extra_geom += f"""

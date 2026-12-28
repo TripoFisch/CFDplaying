@@ -32,26 +32,43 @@ FOAM_DICT_HEADER = """FoamFile
 
 
 def compute_9_slice_planes(meta: dict[str, Any]) -> dict[str, dict[str, Any]]:
-    """Compute exact 4 Horizontal (Z) + 5 Vertical (Y) slice positions tailored to the truck bounds."""
+    """Compute 4 Horizontal (Z) + 5 Vertical (Y) slice positions, preserving pickup defaults
+    and auto-scaling proportionally for compact track cars (e.g. Caterham) and Class 8 semis."""
     bmin = meta["truck_bounds_min"]
     bmax = meta["truck_bounds_max"]
     cx = round(0.5 * (bmin[0] + bmax[0]), 3)
     cy = round(0.5 * (bmin[1] + bmax[1]), 3)
     cz = round(0.5 * (max(0.0, bmin[2]) + bmax[2]), 3)
 
-    # Estimate base cab roof height (~1.87m on Ridgeline) vs upper roof-mod height (~2.13m)
+    L = float(bmax[0] - bmin[0])
+    W = float(bmax[1] - bmin[1])
     z_top = float(bmax[2])
-    z_roof = round(max(1.92, z_top - 0.17), 3) if z_top > 1.95 else round(z_top - 0.12, 3)
+    H = max(0.5, z_top - max(0.0, float(bmin[2])))
+    use_scaled = (L > 7.2) or (W > 2.40) or (H > 2.45) or (H < 1.32)
 
-    # Half-body width (excluding extreme mirror tips; ~0.96m on Ridgeline)
-    half_w = min(0.96, 0.45 * float(bmax[1] - bmin[1]))
+    if use_scaled:
+        z_roof = round(max(0.35, z_top - min(0.28, 0.08 * H)), 3)
+        z_win = round(0.74 * H, 3)
+        z_door = round(0.50 * H, 3)
+        z_wheel = round(0.20 * H, 3)
+        half_w = round(0.46 * W, 3)
+        y_qtr = round(0.28 * W, 3)
+        y_pass_out = round(0.46 * W, 3)
+    else:
+        z_roof = round(max(1.92, z_top - 0.17), 3) if z_top > 1.95 else round(z_top - 0.12, 3)
+        z_win = 1.52
+        z_door = 1.08
+        z_wheel = 0.40
+        half_w = round(min(0.96, 0.45 * W), 3)
+        y_qtr = 0.58
+        y_pass_out = 0.88
 
     return {
         # 4 Horizontal (Top-Down) Z-levels
         "z1_roof": {
             "group": "horizontal",
             "order": 1,
-            "label": f"Z1: Roof / Rack / Box / Tank / Awning (Z={z_roof:.2f}m)",
+            "label": f"Z1: Roof / Upper Fairing / Top Box (Z={z_roof:.2f}m)",
             "short": "Top: Roof & Rack",
             "axis": 2,
             "val": z_roof,
@@ -61,38 +78,38 @@ def compute_9_slice_planes(meta: dict[str, Any]) -> dict[str, dict[str, Any]]:
         "z2_windows": {
             "group": "horizontal",
             "order": 2,
-            "label": "Z2: Mid Cabin Windows & Upper Bed Rack (Z=1.52m)",
+            "label": f"Z2: Upper Cabin / Trailer Mid-High (Z={z_win:.2f}m)",
             "short": "Mid-Windows",
             "axis": 2,
-            "val": 1.52,
-            "point": [cx, cy, 1.52],
+            "val": z_win,
+            "point": [cx, cy, z_win],
             "normal": [0, 0, 1],
         },
         "z3_doors": {
             "group": "horizontal",
             "order": 3,
-            "label": "Z3: Mid Cabin Doors, Mirrors & Bed Toolbox (Z=1.08m)",
-            "short": "Mid-Doors / Bed",
+            "label": f"Z3: Mid Cabin Doors, Mirrors & Wake (Z={z_door:.2f}m)",
+            "short": "Mid-Doors / Body",
             "axis": 2,
-            "val": 1.08,
-            "point": [cx, cy, 1.08],
+            "val": z_door,
+            "point": [cx, cy, z_door],
             "normal": [0, 0, 1],
         },
         "z4_wheels": {
             "group": "horizontal",
             "order": 4,
-            "label": "Z4: Mid Wheels, Nerf Bars & Hitch Step (Z=0.40m)",
-            "short": "Mid-Wheels / Nerf",
+            "label": f"Z4: Mid Wheels, Axles & Underbody (Z={z_wheel:.2f}m)",
+            "short": "Mid-Wheels / Skirts",
             "axis": 2,
-            "val": 0.40,
-            "point": [cx, cy, 0.40],
+            "val": z_wheel,
+            "point": [cx, cy, z_wheel],
             "normal": [0, 0, 1],
         },
-        # 5 Vertical (Side) Y-cuts across the width of the truck
+        # 5 Vertical (Side) Y-cuts across the width of the vehicle
         "y1_driver_outer": {
             "group": "vertical",
             "order": 1,
-            "label": f"Y1: Driver Outside Edge / Nerf & Mirror (Y={-half_w:.2f}m)",
+            "label": f"Y1: Driver Outside Edge / Mirror (Y={-half_w:.2f}m)",
             "short": "Driver Outer",
             "axis": 1,
             "val": round(-half_w, 3),
@@ -102,17 +119,17 @@ def compute_9_slice_planes(meta: dict[str, Any]) -> dict[str, dict[str, Any]]:
         "y2_driver_quarter": {
             "group": "vertical",
             "order": 2,
-            "label": "Y2: Driver 1/4 — 5.7° Water Tank & Rack Rail (Y=-0.58m)",
-            "short": "Driver 1/4 (Tank)",
+            "label": f"Y2: Driver 1/4 Track (Y={-y_qtr:.2f}m)",
+            "short": "Driver 1/4",
             "axis": 1,
-            "val": -0.58,
-            "point": [cx, -0.58, cz],
+            "val": round(-y_qtr, 3),
+            "point": [cx, round(-y_qtr, 3), cz],
             "normal": [0, 1, 0],
         },
         "y3_centerline": {
             "group": "vertical",
             "order": 3,
-            "label": "Y3: Centerline — Fairing, GrandTour Lo & Bed (Y=0.00m)",
+            "label": "Y3: Centerline — Nose → Roof → Rear Wake (Y=0.00m)",
             "short": "Centerline",
             "axis": 1,
             "val": 0.0,
@@ -122,108 +139,239 @@ def compute_9_slice_planes(meta: dict[str, Any]) -> dict[str, dict[str, Any]]:
         "y4_pass_quarter": {
             "group": "vertical",
             "order": 4,
-            "label": "Y4: Passenger 3/4 — Box Edge & Rack Rail (Y=+0.58m)",
+            "label": f"Y4: Passenger 3/4 Track (Y=+{y_qtr:.2f}m)",
             "short": "Pass 3/4",
             "axis": 1,
-            "val": 0.58,
-            "point": [cx, 0.58, cz],
+            "val": round(y_qtr, 3),
+            "point": [cx, round(y_qtr, 3), cz],
             "normal": [0, 1, 0],
         },
         "y5_pass_outer": {
             "group": "vertical",
             "order": 5,
-            "label": "Y5: Passenger Outside Edge — 78in Awning (Y=+0.88m)",
-            "short": "Pass Outer (Awning)",
+            "label": f"Y5: Passenger Outside Edge (Y=+{y_pass_out:.2f}m)",
+            "short": "Pass Outer",
             "axis": 1,
-            "val": 0.88,
-            "point": [cx, 0.88, cz],
+            "val": round(y_pass_out, 3),
+            "point": [cx, round(y_pass_out, 3), cz],
             "normal": [0, 1, 0],
         },
     }
 
 
 def compute_smoke_rakes(meta: dict[str, Any]) -> dict[str, dict[str, Any]]:
-    """Define 7 Full-Height Vertical + 5 Horizontal/Zone 3D smoke-wand rakes covering the entire vehicle."""
+    """Define 7 Full-Height Vertical + 6 Horizontal/Zone 3D smoke-wand rakes.
+    Preserves exact pickup-truck coordinates for standard passenger/pickup vehicles and
+    scales proportionally for compact low-slung sports cars and Class 8 semi-trucks (with or without trailer)."""
+    bmin = meta.get("truck_bounds_min") or [0.0, -1.0, 0.0]
+    bmax = meta.get("truck_bounds_max") or [5.3, 1.0, 1.9]
+    L = float(bmax[0] - bmin[0])
+    W = float(bmax[1] - bmin[1])
+    z_top = float(bmax[2])
+    H = max(0.5, z_top - max(0.0, float(bmin[2])))
+    use_scaled = (L > 7.2) or (W > 2.40) or (H > 2.45) or (H < 1.32) or (L < 3.6)
+
+    if not use_scaled:
+        return {
+            # 7 Full-Height Vertical Smoke Curtains (Ground Z=0.12m -> Above Roof Box Z=2.28m, ahead of front bumper)
+            "rake_v1_driver_outer": {
+                "label": "V1: Driver Outer (Tires / Mirror / Nerf)",
+                "start": [-0.55, -0.94, 0.14],
+                "end": [-0.55, -0.94, 2.22],
+                "n_points": 18,
+            },
+            "rake_v2_driver_quarter": {
+                "label": "V2: Driver 1/4 (5.7° Water Tank & Rack)",
+                "start": [-0.55, -0.58, 0.14],
+                "end": [-0.55, -0.58, 2.24],
+                "n_points": 20,
+            },
+            "rake_v2a_driver_inner": {
+                "label": "V2a: Driver Mid-Roof / Box Shoulder (Y=-0.30m)",
+                "start": [-0.55, -0.30, 0.14],
+                "end": [-0.55, -0.30, 2.26],
+                "n_points": 20,
+            },
+            "rake_v3_centerline": {
+                "label": "V3: Centerline (Ground → Hood → Box)",
+                "start": [-0.55, 0.0, 0.12],
+                "end": [-0.55, 0.0, 2.28],
+                "n_points": 22,
+            },
+            "rake_v4a_pass_inner": {
+                "label": "V4a: Pass Mid-Roof / Box Shoulder (Y=+0.30m)",
+                "start": [-0.55, 0.30, 0.14],
+                "end": [-0.55, 0.30, 2.26],
+                "n_points": 20,
+            },
+            "rake_v4_pass_quarter": {
+                "label": "V4: Pass 3/4 (Box Edge & Rack Rail)",
+                "start": [-0.55, 0.58, 0.14],
+                "end": [-0.55, 0.58, 2.24],
+                "n_points": 20,
+            },
+            "rake_v5_pass_outer": {
+                "label": "V5: Pass Outer (78in Awning & Tires)",
+                "start": [-0.55, 0.88, 0.14],
+                "end": [-0.55, 0.88, 2.22],
+                "n_points": 18,
+            },
+            # 6 Horizontal / Zone Smoke Rakes (Underbody -> Lower Bumper/Hubs -> Mid-Grille -> Upper Doors -> Roof/Rack -> Bed Vortex)
+            "rake_h1_underbody": {
+                "label": "H1: Underbody, Wheels & Nerf Bars (Z=0.28m)",
+                "start": [-0.55, -1.08, 0.28],
+                "end": [-0.55, 1.08, 0.28],
+                "n_points": 20,
+            },
+            "rake_h_bumper": {
+                "label": "H2: Lower Bumper, Wheel Hubs & Hitch Step (Z=0.50m)",
+                "start": [-0.55, -1.08, 0.50],
+                "end": [-0.55, 1.08, 0.50],
+                "n_points": 22,
+            },
+            "rake_h_grille": {
+                "label": "H3: Mid-Grille, Headlights & Lower Doors (Z=0.72m)",
+                "start": [-0.55, -1.08, 0.72],
+                "end": [-0.55, 1.08, 0.72],
+                "n_points": 22,
+            },
+            "rake_h2_doors": {
+                "label": "H4: Upper Doors, Mirrors & Bed Rail (Z=1.08m)",
+                "start": [-0.55, -1.08, 1.08],
+                "end": [-0.55, 1.08, 1.08],
+                "n_points": 18,
+            },
+            "rake_h3_rack_gaps": {
+                "label": "H5: Mid-Windscreen → Roof & Rack (Z=1.44m)",
+                "start": [-0.55, -0.95, 1.44],
+                "end": [-0.55, 0.95, 1.44],
+                "n_points": 20,
+            },
+            "rake_h4_bed": {
+                "label": "H6: Pickup Bed Vortex & Vantech Wake (Z=1.45m)",
+                "start": [3.58, -0.76, 1.45],
+                "end": [3.58, 0.76, 1.45],
+                "n_points": 18,
+            },
+        }
+
+    # Proportionally scaled rakes for Class 8 semis (bobtail or 53' trailer) & compact track cars
+    cy = round(0.5 * (bmin[1] + bmax[1]), 3)
+    x_lead = round(float(bmin[0]) - max(0.50, min(2.4, 0.12 * L)), 3)
+    y_out = round(0.47 * W, 3)
+    y_qtr = round(0.29 * W, 3)
+    y_in = round(0.14 * W, 3)
+    y_hspan = round(0.56 * W, 3)
+    z_lo = round(max(0.08, 0.06 * H), 3)
+    z_hi = round(1.18 * H, 3)
+
+    z_h1 = round(max(0.10, 0.14 * H), 3)
+    z_h2 = round(0.27 * H, 3)
+    z_h3 = round(0.42 * H, 3)
+    z_h4 = round(0.64 * H, 3)
+    z_h5 = round(0.86 * H, 3)
+
+    # H6 Wake / Bed Rake:
+    # - For 18-wheelers with trailer (L > 10m): start right behind the back of the trailer in the middle!
+    # - For bobtail tractors or short cars: start behind cab / cockpit in the middle wake zone.
+    if L > 10.0:
+        x_wake = round(float(bmax[0]) + 0.18, 3)
+        z_wake = round(0.52 * H, 3)
+        y_wake = round(0.45 * W, 3)
+        h6_label = f"H6: Rear Trailer Wake Vortex (X={x_wake:.1f}m, Z={z_wake:.2f}m)"
+        h6_dir = "both"
+    elif H > 2.35:
+        x_wake = round(float(bmin[0]) + 0.68 * L, 3)
+        z_wake = round(0.52 * H, 3)
+        y_wake = round(0.42 * W, 3)
+        h6_label = f"H6: Behind-Cab / Fifth-Wheel Wake (Z={z_wake:.2f}m)"
+        h6_dir = "forward"
+    else:
+        x_wake = round(float(bmin[0]) + 0.68 * L, 3)
+        z_wake = round(0.72 * H, 3)
+        y_wake = round(0.42 * W, 3)
+        h6_label = f"H6: Rear Cockpit / Tail Wake (Z={z_wake:.2f}m)"
+        h6_dir = "forward"
+
     return {
-        # 7 Full-Height Vertical Smoke Curtains (Ground Z=0.12m -> Above Roof Box Z=2.28m, ahead of front bumper)
         "rake_v1_driver_outer": {
-            "label": "V1: Driver Outer (Tires / Mirror / Nerf)",
-            "start": [-0.55, -0.94, 0.14],
-            "end": [-0.55, -0.94, 2.22],
-            "n_points": 18,
+            "label": f"V1: Driver Outer (Y={cy - y_out:.2f}m)",
+            "start": [x_lead, round(cy - y_out, 3), z_lo],
+            "end": [x_lead, round(cy - y_out, 3), round(z_hi - 0.04 * H, 3)],
+            "n_points": 20,
         },
         "rake_v2_driver_quarter": {
-            "label": "V2: Driver 1/4 (5.7° Water Tank & Rack)",
-            "start": [-0.55, -0.58, 0.14],
-            "end": [-0.55, -0.58, 2.24],
-            "n_points": 20,
-        },
-        "rake_v2a_driver_inner": {
-            "label": "V2a: Driver Mid-Roof / Box Shoulder (Y=-0.30m)",
-            "start": [-0.55, -0.30, 0.14],
-            "end": [-0.55, -0.30, 2.26],
-            "n_points": 20,
-        },
-        "rake_v3_centerline": {
-            "label": "V3: Centerline (Ground → Hood → Box)",
-            "start": [-0.55, 0.0, 0.12],
-            "end": [-0.55, 0.0, 2.28],
+            "label": f"V2: Driver 1/4 (Y={cy - y_qtr:.2f}m)",
+            "start": [x_lead, round(cy - y_qtr, 3), z_lo],
+            "end": [x_lead, round(cy - y_qtr, 3), round(z_hi - 0.02 * H, 3)],
             "n_points": 22,
         },
+        "rake_v2a_driver_inner": {
+            "label": f"V2a: Driver Mid-Roof Shoulder (Y={cy - y_in:.2f}m)",
+            "start": [x_lead, round(cy - y_in, 3), z_lo],
+            "end": [x_lead, round(cy - y_in, 3), z_hi],
+            "n_points": 22,
+        },
+        "rake_v3_centerline": {
+            "label": f"V3: Centerline (Ground → Roof → Wake, Z≤{z_hi:.1f}m)",
+            "start": [x_lead, cy, z_lo],
+            "end": [x_lead, cy, round(z_hi + 0.04 * H, 3)],
+            "n_points": 24,
+        },
         "rake_v4a_pass_inner": {
-            "label": "V4a: Pass Mid-Roof / Box Shoulder (Y=+0.30m)",
-            "start": [-0.55, 0.30, 0.14],
-            "end": [-0.55, 0.30, 2.26],
-            "n_points": 20,
+            "label": f"V4a: Pass Mid-Roof Shoulder (Y={cy + y_in:.2f}m)",
+            "start": [x_lead, round(cy + y_in, 3), z_lo],
+            "end": [x_lead, round(cy + y_in, 3), z_hi],
+            "n_points": 22,
         },
         "rake_v4_pass_quarter": {
-            "label": "V4: Pass 3/4 (Box Edge & Rack Rail)",
-            "start": [-0.55, 0.58, 0.14],
-            "end": [-0.55, 0.58, 2.24],
-            "n_points": 20,
+            "label": f"V4: Pass 3/4 (Y={cy + y_qtr:.2f}m)",
+            "start": [x_lead, round(cy + y_qtr, 3), z_lo],
+            "end": [x_lead, round(cy + y_qtr, 3), round(z_hi - 0.02 * H, 3)],
+            "n_points": 22,
         },
         "rake_v5_pass_outer": {
-            "label": "V5: Pass Outer (78in Awning & Tires)",
-            "start": [-0.55, 0.88, 0.14],
-            "end": [-0.55, 0.88, 2.22],
-            "n_points": 18,
+            "label": f"V5: Pass Outer (Y={cy + y_out:.2f}m)",
+            "start": [x_lead, round(cy + y_out, 3), z_lo],
+            "end": [x_lead, round(cy + y_out, 3), round(z_hi - 0.04 * H, 3)],
+            "n_points": 20,
         },
-        # 6 Horizontal / Zone Smoke Rakes (Underbody -> Lower Bumper/Hubs -> Mid-Grille -> Upper Doors -> Roof/Rack -> Bed Vortex)
         "rake_h1_underbody": {
-            "label": "H1: Underbody, Wheels & Nerf Bars (Z=0.28m)",
-            "start": [-0.55, -1.08, 0.28],
-            "end": [-0.55, 1.08, 0.28],
+            "label": f"H1: Underbody, Axles & Tires (Z={z_h1:.2f}m)",
+            "start": [x_lead, round(cy - y_hspan, 3), z_h1],
+            "end": [x_lead, round(cy + y_hspan, 3), z_h1],
             "n_points": 20,
         },
         "rake_h_bumper": {
-            "label": "H2: Lower Bumper, Wheel Hubs & Hitch Step (Z=0.50m)",
-            "start": [-0.55, -1.08, 0.50],
-            "end": [-0.55, 1.08, 0.50],
+            "label": f"H2: Bumper, Hubs & Lower Skirts (Z={z_h2:.2f}m)",
+            "start": [x_lead, round(cy - y_hspan, 3), z_h2],
+            "end": [x_lead, round(cy + y_hspan, 3), z_h2],
             "n_points": 22,
         },
         "rake_h_grille": {
-            "label": "H3: Mid-Grille, Headlights & Lower Doors (Z=0.72m)",
-            "start": [-0.55, -1.08, 0.72],
-            "end": [-0.55, 1.08, 0.72],
+            "label": f"H3: Mid-Grille & Lower Side Body (Z={z_h3:.2f}m)",
+            "start": [x_lead, round(cy - y_hspan, 3), z_h3],
+            "end": [x_lead, round(cy + y_hspan, 3), z_h3],
             "n_points": 22,
         },
         "rake_h2_doors": {
-            "label": "H4: Upper Doors, Mirrors & Bed Rail (Z=1.08m)",
-            "start": [-0.55, -1.08, 1.08],
-            "end": [-0.55, 1.08, 1.08],
+            "label": f"H4: Cab Doors, Mirrors & Trailer Mid (Z={z_h4:.2f}m)",
+            "start": [x_lead, round(cy - y_hspan, 3), z_h4],
+            "end": [x_lead, round(cy + y_hspan, 3), z_h4],
             "n_points": 18,
         },
         "rake_h3_rack_gaps": {
-            "label": "H5: Mid-Windscreen → Roof & Rack (Z=1.44m)",
-            "start": [-0.55, -0.95, 1.44],
-            "end": [-0.55, 0.95, 1.44],
+            "label": f"H5: Upper Windshield → Cab/Trailer Roof (Z={z_h5:.2f}m)",
+            "start": [x_lead, round(cy - 0.50 * W, 3), z_h5],
+            "end": [x_lead, round(cy + 0.50 * W, 3), z_h5],
             "n_points": 20,
         },
         "rake_h4_bed": {
-            "label": "H6: Pickup Bed Vortex & Vantech Wake (Z=1.45m)",
-            "start": [3.58, -0.76, 1.45],
-            "end": [3.58, 0.76, 1.45],
-            "n_points": 18,
+            "label": h6_label,
+            "start": [x_wake, round(cy - y_wake, 3), z_wake],
+            "end": [x_wake, round(cy + y_wake, 3), z_wake],
+            "n_points": 20,
+            "direction": h6_dir,
         },
     }
 
@@ -288,6 +436,17 @@ functions
     # Freestream pTotal = 0.5*U_inf^2; 45% energy-loss wake boundary = 0.55 * 0.5 * U_inf^2
     p_tot_iso_val = round(0.5 * (speed_ms ** 2) * 0.55, 3)
 
+    bmin_w = meta["truck_bounds_min"]
+    bmax_w = meta["truck_bounds_max"]
+    Lw = float(bmax_w[0] - bmin_w[0])
+    Ww = float(bmax_w[1] - bmin_w[1])
+    Hw = max(0.5, float(bmax_w[2]) - max(0.0, float(bmin_w[2])))
+    wb_xmin = round(float(bmin_w[0]) - max(0.5, 0.12 * Lw), 2)
+    wb_xmax = round(float(bmax_w[0]) + max(3.5, 0.65 * Lw), 2)
+    wb_ymin = round(float(bmin_w[1]) - max(1.1, 0.65 * Ww), 2)
+    wb_ymax = round(float(bmax_w[1]) + max(1.1, 0.65 * Ww), 2)
+    wb_zmax = round(float(bmax_w[2]) + max(1.0, 0.45 * Hw), 2)
+
     wake_dict = FOAM_DICT_HEADER + f"""
 functions
 {{
@@ -319,17 +478,19 @@ functions
                 isoField    pTotal;
                 isoValue    {p_tot_iso_val};
                 interpolate true;
-                bounds      (-0.5 -2.2 0.08) (8.5 2.2 3.0);
+                bounds      ({wb_xmin} {wb_ymin} 0.08) ({wb_xmax} {wb_ymax} {wb_zmax});
             }}
         );
     }}
 }}
 """
 
+    stream_lifetime = 12000 if Lw > 10.0 else 5000
     stream_blocks = []
     for rname, rinfo in rakes.items():
         s0 = rinfo["start"]
         s1 = rinfo["end"]
+        sdir = rinfo.get("direction", "forward")
         stream_blocks.append(
             f"""    {rname}
     {{
@@ -338,10 +499,10 @@ functions
         setFormat       vtk;
         U               U;
         fields          (U p);
-        lifeTime        5000;
+        lifeTime        {stream_lifetime};
         nSubCycle       5;
         cloud           {rname}Cloud;
-        direction       forward;
+        direction       {sdir};
         seedSampleSet
         {{
             type        uniform;
@@ -490,7 +651,7 @@ functions
             rendered_slices[sname] = {**sinfo, "images": files_map}
 
     # 3. Extract 3D Streamlines into compact JSON for Three.js WebGL
-    streamlines_out = _extract_streamlines_json(case_dir, rakes, speed_ms)
+    streamlines_out = _extract_streamlines_json(case_dir, rakes, speed_ms, meta=meta)
     (case_dir / "streamlines_3d.json").write_text(json.dumps(streamlines_out), encoding="utf-8")
 
     # 4. Run Solution Hunter Hotspot Diagnosis
@@ -508,9 +669,23 @@ functions
     return summary
 
 
-def _extract_streamlines_json(case_dir: Path, rakes: dict[str, dict[str, Any]], speed_ms: float) -> dict[str, Any]:
+def _extract_streamlines_json(
+    case_dir: Path,
+    rakes: dict[str, dict[str, Any]],
+    speed_ms: float,
+    meta: dict[str, Any] | None = None,
+) -> dict[str, Any]:
     """Read OpenFOAM streamLine VTK polylines and convert into compact speed-colored 3D line segments."""
     import pyvista as pv
+
+    if meta and meta.get("truck_bounds_min") and meta.get("truck_bounds_max"):
+        bm0 = meta["truck_bounds_min"]
+        bm1 = meta["truck_bounds_max"]
+        L_m = float(bm1[0] - bm0[0])
+        x_clip_lo = float(bm0[0]) - max(1.5, min(4.0, 0.25 * L_m))
+        x_clip_hi = float(bm1[0]) + max(4.0, 0.65 * L_m)
+    else:
+        x_clip_lo, x_clip_hi = -1.5, 9.2
 
     cmap = plt.get_cmap("turbo")
     vmax = speed_ms * 1.45
@@ -552,8 +727,8 @@ def _extract_streamlines_json(case_dir: Path, rakes: dict[str, dict[str, Any]], 
             if sel[-1] != pt_ids[-1]:
                 sel = np.append(sel, pt_ids[-1])
             l_pts = pts[sel]
-            # Clip very far downstream tail (> X = 9.0 m) so streamers stay centered around truck + wake
-            keep = (l_pts[:, 0] >= -1.5) & (l_pts[:, 0] <= 9.2)
+            # Clip very far downstream tail proportionally so streamers stay centered around vehicle + wake
+            keep = (l_pts[:, 0] >= x_clip_lo) & (l_pts[:, 0] <= x_clip_hi)
             if keep.sum() < 3:
                 continue
             l_pts = l_pts[keep]

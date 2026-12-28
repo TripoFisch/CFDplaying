@@ -1325,7 +1325,7 @@ function initV3D() {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x0b101b);
 
-  const camera = new THREE.PerspectiveCamera(44, wrap.clientWidth / Math.max(wrap.clientHeight, 200), 0.05, 120);
+  const camera = new THREE.PerspectiveCamera(44, wrap.clientWidth / Math.max(wrap.clientHeight, 200), 0.05, 280);
   camera.up.set(0, 0, 1);
 
   const renderer = new THREE.WebGLRenderer({ antialias: true });

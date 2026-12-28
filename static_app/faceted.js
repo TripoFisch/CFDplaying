@@ -4,7 +4,7 @@
 export const FACET_GROUPS = [
   { id: 'vehicle', label: 'Vehicle', icon: '🚗', exclusive: true },
   { id: 'stance', label: 'Stance (Lift & Tires)', icon: '🛞', exclusive: true },
-  { id: 'covers', label: 'Bed Covers & Campers', icon: '🏕', exclusive: false },
+  { id: 'covers', label: 'Bed Covers, Campers & Trailers', icon: '🏕', exclusive: false },
   { id: 'bed_racks', label: 'Bed Racks', icon: '🧱', exclusive: false },
   { id: 'roof_racks', label: 'Roof Racks & Crossbars', icon: '📏', exclusive: false },
   { id: 'cargo_tents', label: 'Tents, Boxes & Roof Cargo', icon: '⛺', exclusive: false },
@@ -62,6 +62,12 @@ const STOCK_TIRE_BY_VEHICLE = {
   elcamino_1974: '26.0"',
   plymouth_1958: '26.5"',
   plymouth_1950: '27.3"',
+  caterham_r500: '22.8"',
+  kenworth_k100: '41.5" (11R22.5)',
+  freightliner_fla: '41.5" (11R22.5)',
+  freightliner_century: '41.5" (11R22.5)',
+  freightliner_coronado: '41.5" (11R22.5)',
+  freightliner_cascadia: '41.5" (11R22.5)',
 };
 
 export function stockTireLabel(vehicleId = null) {
@@ -209,7 +215,7 @@ export function shortPartName(name = '') {
 
 export function classifyPartFacet(part) {
   const n = (part?.name || '').toLowerCase();
-  if (/tonneau|camper|fiberglass|wildtop|milesrunner|flated|gaia|softopper|toolbox|bed extender/.test(n)) {
+  if (/53-ft|semi-trailer|dry van|flatbed trailer|tanker trailer|tonneau|camper|fiberglass|wildtop|milesrunner|flated|gaia|softopper|toolbox|bed extender/.test(n)) {
     return 'covers';
   }
   if (/trukd|vantech|slimline|over-bed/.test(n)) {
@@ -228,6 +234,7 @@ const KNOWN_BASE_PART_IDS = new Set([
   '2dba0a5255', 'tacoma2024', 'civic1991', 'wrangler2022', 'forester2017',
   'raptor2022', 'silverado2022', 'gladiator2020', 'bronco1987', 'f150_1987',
   'f350_1987', 'cherokee1984', 'elcamino1974', 'plymouth1958', 'plymouth1950',
+  'caterham2008', 'kwk100_1986', 'fl_fla_1990', 'fl_century_2004', 'fl_coronado_2012', 'fl_cascadia_2016',
 ]);
 
 export function getRunModPartIds(run, partsById) {
