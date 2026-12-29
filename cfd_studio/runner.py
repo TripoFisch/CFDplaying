@@ -26,11 +26,22 @@ TIME_RE = re.compile(r"^Time = ([0-9.eE+-]+)")
 COURANT_MAX_RE = re.compile(r"Courant Number.*max:\s*([0-9.eE+-]+|nan|inf)", re.IGNORECASE)
 
 
+PRESET_PRIORITY: dict[str, int] = {
+    "quick_aero": 0,
+    "eng_aero": 1,
+    "fine_aero": 2,
+    "whistle_hunter": 2,
+    "roof_zoom_whistle": 2,
+    "ultimate": 3,
+}
+
+
 class CFDJobRunner:
-    """Sequential background runner for OpenFOAM cases with live log & residual parsing."""
+    """Sequential background runner for OpenFOAM cases with priority queue (Quick Aero always before 2x/higher)."""
 
     def __init__(self) -> None:
-        self._queue: queue.Queue[str] = queue.Queue()
+        self._queue: queue.PriorityQueue[tuple[int, int, str]] = queue.PriorityQueue()
+        self._seq: int = 0
         self._cancel_flags: set[str] = set()
         self._active_proc: subprocess.Popen | None = None
         self._active_run_id: str | None = None
@@ -42,10 +53,10 @@ class CFDJobRunner:
         if self._started:
             return
         self._started = True
-        # Re-queue in FIFO order (list_runs returns newest-first); mark interrupted running jobs failed
+        # Re-queue in priority + FIFO order (Quick Aero always ahead of 2x); mark interrupted running jobs failed
         for r in reversed(list_runs()):
             if r["status"] == "queued":
-                self._queue.put(r["id"])
+                self.enqueue(r["id"], preset=r.get("preset"))
             elif r["status"] in ("meshing", "solving", "postprocessing"):
                 update_run(
                     r["id"],
@@ -55,8 +66,15 @@ class CFDJobRunner:
                 )
         self._thread.start()
 
-    def enqueue(self, run_id: str) -> None:
-        self._queue.put(run_id)
+    def enqueue(self, run_id: str, preset: str | None = None) -> None:
+        if preset is None:
+            r = get_run(run_id)
+            preset = (r or {}).get("preset") or "quick_aero"
+        prio = PRESET_PRIORITY.get(str(preset), 2)
+        with self._lock:
+            self._seq += 1
+            seq = self._seq
+        self._queue.put((prio, seq, run_id))
 
     def cancel(self, run_id: str) -> bool:
         with self._lock:
@@ -386,7 +404,7 @@ class CFDJobRunner:
 
     def _worker_loop(self) -> None:
         while True:
-            run_id = self._queue.get()
+            _prio, _seq, run_id = self._queue.get()
             try:
                 with self._lock:
                     self._active_run_id = run_id
