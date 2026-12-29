@@ -806,6 +806,20 @@ VEHICLE_SPECS: dict[str, dict[str, Any]] = {
         "ref_mpg": 7.4, "stock_tire_label": "Dual Class 8 Platoon",
         "source_credit": "Boxfish Highway Drafting Aero Lab",
     },
+    "drafting_platoon3": {
+        "id": "drafting_platoon3", "vehicle_type": "drafting",
+        "base_part_id": "draft_platoon3_base",
+        "name": "3-Truck Class 8 Semi Platoon Convoy (Century + Cascadia + Coronado)",
+        "short_name": "3-Truck Class 8 Platoon Convoy",
+        "subtitle": "Triple-Rig Truck Platooning Lab · 3 Full 53' 18-Wheelers in Single File (10 / 25 / 50 / 100 ft + Crosswinds)",
+        "curb_weight_lbs": 98000.0, "gvwr_lbs": 240000.0, "front_gawr_lbs": 36000.0, "rear_gawr_lbs": 102000.0,
+        "roof_dynamic_limit_lbs": 0.0, "front_weight_frac": 0.50, "stock_cg_height_m": 1.75,
+        "x_front_axle_m": 1.40, "x_rear_axle_m": 19.6, "stock_track_m": 2.08, "unsprung_wheels_lbs": 9600.0,
+        "roll_stiffness_nm_rad": 750000.0, "roll_center_z_m": 0.56, "tire_sidewall_factor": 0.93, "max_susp_roll_deg": 12.0,
+        "base_side_area_m2": 175.0, "base_side_cp_x_m": 38.0, "base_side_cp_z_m": 2.40, "base_ref_area_m2": 10.3,
+        "ref_mpg": 7.8, "stock_tire_label": "Triple Class 8 Platoon",
+        "source_credit": "Boxfish Highway Drafting Aero Lab",
+    },
 }
 
 BASE_VEHICLE_DEFAULTS: dict[str, Any] = VEHICLE_SPECS["ridgeline_mk2"]
@@ -873,6 +887,7 @@ def infer_vehicle_id_for_part(part: dict[str, Any]) -> str:
     if pid.startswith("draft_civ_cen"): return "drafting_civ_cen"
     if pid.startswith("draft_rl_cen"): return "drafting_rl_cen"
     if pid.startswith("draft_cas_cen"): return "drafting_cas_cen"
+    if pid.startswith("draft_platoon3") or pid.startswith("platoon3_"): return "drafting_platoon3"
     return "ridgeline_mk2"
 
 

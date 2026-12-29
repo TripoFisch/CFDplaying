@@ -31,9 +31,25 @@ FOAM_DICT_HEADER = """FoamFile
 """
 
 
+def _classify_multi_rig(meta: dict[str, Any]) -> tuple[bool, bool, list[dict[str, Any]]]:
+    """Distinguish Highway Drafting / 3-Truck Platoon convoys from Side-by-Side Passing scenarios,
+    even when crosswind yaw makes a long convoy's Y-span exceed 4.2m."""
+    parts = [p for p in (meta.get("parts") or []) if p.get("bounds_min") and p.get("bounds_max")]
+    bmin = meta.get("truck_bounds_min") or [0.0, -1.0, 0.0]
+    bmax = meta.get("truck_bounds_max") or [5.3, 1.0, 1.9]
+    L = float(bmax[0] - bmin[0])
+    W = float(bmax[1] - bmin[1])
+    tag_str = " ".join(f"{p.get('id','')} {p.get('slug','')} {p.get('name','')}".lower() for p in parts)
+    is_drafting = ("draft" in tag_str) or ("platoon" in tag_str) or (L > 25.0 and W <= 3.8)
+    is_passing = (not is_drafting) and (("pass_" in tag_str or "passing_" in tag_str) or (W > 4.2 and L < 28.0))
+    # Sort distinct vehicles in convoy order (frontmost X_min first)
+    ordered = sorted(parts, key=lambda p: float(p["bounds_min"][0]))
+    return is_drafting, is_passing, ordered
+
+
 def compute_9_slice_planes(meta: dict[str, Any]) -> dict[str, dict[str, Any]]:
     """Compute 4 Horizontal (Z) + 5 Vertical (Y) slice positions, preserving pickup defaults
-    and auto-scaling proportionally for compact track cars (e.g. Caterham) and Class 8 semis."""
+    and auto-scaling proportionally for compact track cars, Class 8 semis, passing pairs & 3-truck platoons."""
     bmin = meta["truck_bounds_min"]
     bmax = meta["truck_bounds_max"]
     cx = round(0.5 * (bmin[0] + bmax[0]), 3)
@@ -44,8 +60,57 @@ def compute_9_slice_planes(meta: dict[str, Any]) -> dict[str, dict[str, Any]]:
     W = float(bmax[1] - bmin[1])
     z_top = float(bmax[2])
     H = max(0.5, z_top - max(0.0, float(bmin[2])))
-    is_passing = (W > 4.2)
+    is_drafting, is_passing, convoy_parts = _classify_multi_rig(meta)
     use_scaled = (L > 7.2) or (W > 2.40) or (H > 2.45) or (H < 1.32)
+
+    if is_drafting:
+        # Highway Drafting & 3-Truck Platoon Convoy (straight 0° OR crosswind yawed!):
+        # 4 horizontal plan slices show full wake & crosswind deflection across ALL trucks + 3 longitudinal vertical + 2 gap cross-sections!
+        yaw_abs = abs(float(meta.get("yaw_deg", 0.0)))
+        if len(convoy_parts) >= 2:
+            y_v1 = round(0.5 * (convoy_parts[0]["bounds_min"][1] + convoy_parts[0]["bounds_max"][1]), 3)
+            y_vlast = round(0.5 * (convoy_parts[-1]["bounds_min"][1] + convoy_parts[-1]["bounds_max"][1]), 3)
+            x_g1 = round(0.5 * (convoy_parts[0]["bounds_max"][0] + convoy_parts[1]["bounds_min"][0]), 3)
+            if len(convoy_parts) >= 3:
+                x_g2 = round(0.5 * (convoy_parts[1]["bounds_max"][0] + convoy_parts[2]["bounds_min"][0]), 3)
+                x_g2_label = f"X2 (Cross-Section): Gap 2 Between Truck 2 & Truck 3 (X={x_g2:.1f}m)"
+                x_g2_short = "Cross: Gap 2 Vortex"
+            else:
+                x_g2 = round(float(bmax[0]) + 1.5, 3)
+                x_g2_label = f"X2 (Cross-Section): Trailing Wake Behind Follower (X={x_g2:.1f}m)"
+                x_g2_short = "Cross: Tail Wake"
+        else:
+            y_v1, y_vlast = 0.0, 0.0
+            x_g1 = round(float(bmin[0]) + 24.5, 3)
+            x_g2 = round(float(bmax[0]) + 1.5, 3)
+            x_g2_label = f"X2 (Cross-Section): Trailing Wake (X={x_g2:.1f}m)"
+            x_g2_short = "Cross: Tail Wake"
+
+        if yaw_abs >= 2.0 and abs(y_vlast - y_v1) > 0.6:
+            y_a, y_b, y_c = y_v1, cy, y_vlast
+            y_la, y_lb, y_lc = (
+                f"Y1: Lead Truck Plane (Y={y_a:+.2f}m)",
+                f"Y2: Convoy Mid-Span Plane (Y={y_b:+.2f}m)",
+                f"Y3: Tail Vehicle Plane (Y={y_c:+.2f}m)",
+            )
+        else:
+            y_a, y_b, y_c = round(cy - 1.15, 3), cy, round(cy + 1.15, 3)
+            y_la, y_lb, y_lc = (
+                f"Y1: Driver-Side Convoy Edge (Y={y_a:+.2f}m)",
+                f"Y2: Full-Convoy Centerline — Truck 1 → Gaps → Tail (Y={y_b:+.2f}m)",
+                f"Y3: Passenger-Side Convoy Edge (Y={y_c:+.2f}m)",
+            )
+        return {
+            "z4_wheels": {"group": "horizontal", "order": 1, "label": "Z1: Car Hood / Bumper Height Plan — Slipstream Core (Z=0.90m)", "short": "Plan: Car / Bumper", "axis": 2, "val": 0.90, "point": [cx, cy, 0.90], "normal": [0, 0, 1]},
+            "z3_doors": {"group": "horizontal", "order": 2, "label": "Z2: Cab Doors / SUV Roof Plan — Crosswind Wake Shift (Z=1.75m)", "short": "Plan: Cab / SUV", "axis": 2, "val": 1.75, "point": [cx, cy, 1.75], "normal": [0, 0, 1]},
+            "z2_windows": {"group": "horizontal", "order": 3, "label": "Z3: Mid-Trailer Height Plan — Convoy Wake Channel (Z=2.75m)", "short": "Plan: Mid-Trailer", "axis": 2, "val": 2.75, "point": [cx, cy, 2.75], "normal": [0, 0, 1]},
+            "z1_roof": {"group": "horizontal", "order": 4, "label": "Z4: Trailer Roofline Plan — Top Shear Layer (Z=3.95m)", "short": "Plan: Trailer Roof", "axis": 2, "val": 3.95, "point": [cx, cy, 3.95], "normal": [0, 0, 1]},
+            "y1_driver_outer": {"group": "vertical", "order": 1, "label": y_la, "short": "Convoy Y1", "axis": 1, "val": y_a, "point": [cx, y_a, cz], "normal": [0, 1, 0]},
+            "y3_centerline": {"group": "vertical", "order": 2, "label": y_lb, "short": "Convoy Centerline", "axis": 1, "val": y_b, "point": [cx, y_b, cz], "normal": [0, 1, 0]},
+            "y5_pass_outer": {"group": "vertical", "order": 3, "label": y_lc, "short": "Convoy Y3", "axis": 1, "val": y_c, "point": [cx, y_c, cz], "normal": [0, 1, 0]},
+            "x1_gap1": {"group": "vertical", "order": 4, "label": f"X1 (Cross-Section): Gap 1 Vortex Core Behind Lead Semi (X={x_g1:.1f}m)", "short": "Cross: Gap 1 Vortex", "axis": 0, "val": x_g1, "point": [x_g1, cy, cz], "normal": [1, 0, 0]},
+            "x2_gap2_wake": {"group": "vertical", "order": 5, "label": x_g2_label, "short": x_g2_short, "axis": 0, "val": x_g2, "point": [x_g2, cy, cz], "normal": [1, 0, 0]},
+        }
 
     if is_passing:
         # Multi-Vehicle Passing Scenario (Semi @ Y~0, Passing Vehicle @ Y~+3.65m):
@@ -237,9 +302,10 @@ def compute_smoke_rakes(meta: dict[str, Any]) -> dict[str, dict[str, Any]]:
     W = float(bmax[1] - bmin[1])
     z_top = float(bmax[2])
     H = max(0.5, z_top - max(0.0, float(bmin[2])))
+    is_drafting, is_passing, convoy_parts = _classify_multi_rig(meta)
     use_scaled = (L > 7.2) or (W > 2.40) or (H > 2.45) or (H < 1.32) or (L < 3.6)
 
-    if W > 4.2:
+    if is_passing:
         # Multi-Vehicle Passing Scenario: DENSE VERTICAL STREAMER CURTAINS across semi edge, lane gap & passing car!
         x_lead = round(float(bmin[0]) - 2.4, 3)
         x_mid = round(float(bmin[0]) + 0.45 * L, 3)
@@ -267,30 +333,77 @@ def compute_smoke_rakes(meta: dict[str, Any]) -> dict[str, dict[str, Any]]:
             "rake_h4_bed": {"label": "H3: Rear Trailer Wake Vortex (Z=2.0m)", "start": [x_wake, -1.3, 2.0], "end": [x_wake, round(float(bmax[1]), 3), 2.0], "n_points": 22, "direction": "both"},
         }
 
-    if L > 25.0 and W <= 3.8:
-        # Highway Drafting / Slipstreaming Rig (Lead 53' Semi [0..22m] + Gap [3..30m] + Follower):
-        # Dedicated Drafting Streamers bridging lead trailer rear lip -> gap vortex -> follower nose & roof!
-        x_lead = round(float(bmin[0]) - 2.4, 3)
-        x_tr_rear = 22.05
-        # Estimate follower nose X (near bmax_x - follower_len, or halfway past trailer rear!)
-        x_gap_mid = round(0.5 * (x_tr_rear + max(x_tr_rear + 2.0, float(bmax[0]) - 5.2)), 3)
-        x_fol_nose = round(max(x_tr_rear + 1.2, float(bmax[0]) - 5.6 if L < 55.0 else float(bmax[0]) - 22.2), 3)
-        x_wake = round(float(bmax[0]) + 0.35, 3)
+    if is_drafting:
+        # Highway Drafting & 3-Truck Platoon Convoy (0° straight OR crosswind yawed!):
+        # Uses EXACT rotated per-vehicle bounds from meta["parts"] so streamers track every truck & gap cleanly!
         z_hi = round(z_top + 0.45, 3)
-        return {
-            "rake_v1_driver_outer": {"label": "V1: Lead Semi Left Edge (Y=-1.28m)", "start": [x_lead, -1.28, 0.25], "end": [x_lead, -1.28, z_hi], "n_points": 20},
-            "rake_v2_driver_quarter": {"label": "V2: Quarter-Track Left (Y=-0.65m)", "start": [x_lead, -0.65, 0.25], "end": [x_lead, -0.65, z_hi], "n_points": 22},
-            "rake_v3_centerline": {"label": "V3: Full-Rig Centerline (Lead → Gap → Follower)", "start": [x_lead, 0.0, 0.20], "end": [x_lead, 0.0, round(z_hi + 0.2, 3)], "n_points": 28},
-            "rake_v4_pass_quarter": {"label": "V4: Quarter-Track Right (Y=+0.65m)", "start": [x_lead, 0.65, 0.25], "end": [x_lead, 0.65, z_hi], "n_points": 22},
-            "rake_v5_pass_outer": {"label": "V5: Lead Semi Right Edge (Y=+1.28m)", "start": [x_lead, 1.28, 0.25], "end": [x_lead, 1.28, z_hi], "n_points": 20},
-            "rake_d1_trailer_lip": {"label": "D1: Lead Trailer Rear Roof-Lip Shear Layer (X=22.0m)", "start": [x_tr_rear, -1.25, 4.02], "end": [x_tr_rear, 1.25, 4.02], "n_points": 24, "direction": "both"},
-            "rake_d2_gap_center_v": {"label": f"D2: Drafting Gap Centerline Vortex Curtain (X={x_gap_mid:.1f}m)", "start": [x_gap_mid, 0.0, 0.20], "end": [x_gap_mid, 0.0, 4.10], "n_points": 28, "direction": "both"},
-            "rake_d3_gap_mid_h": {"label": f"D3: Drafting Gap Horizontal Wake Sheet (X={x_gap_mid:.1f}m, Z=1.15m)", "start": [x_gap_mid, -1.35, 1.15], "end": [x_gap_mid, 1.35, 1.15], "n_points": 26, "direction": "both"},
-            "rake_d4_follower_nose": {"label": f"D4: Following Vehicle Nose Impact Curtain (X={x_fol_nose:.1f}m)", "start": [x_fol_nose, 0.0, 0.15], "end": [x_fol_nose, 0.0, 3.60], "n_points": 26, "direction": "both"},
-            "rake_h1_car_height": {"label": "H1: Following-Car Door / Hood Height Plan (Z=1.05m)", "start": [x_lead, -1.55, 1.05], "end": [x_lead, 1.55, 1.05], "n_points": 24},
-            "rake_h2_mid_trailer": {"label": "H2: Mid-Trailer Horizontal Shear (Z=2.40m)", "start": [x_lead, -1.55, 2.40], "end": [x_lead, 1.55, 2.40], "n_points": 22},
-            "rake_h4_bed": {"label": f"H3: Final Trailing Wake Behind Follower (X={x_wake:.1f}m)", "start": [x_wake, -1.35, 1.50], "end": [x_wake, 1.35, 1.50], "n_points": 22, "direction": "both"},
+        yaw_deg = float(meta.get("yaw_deg", 0.0))
+        if len(convoy_parts) >= 2:
+            p0 = convoy_parts[0]
+            p_last = convoy_parts[-1]
+            x_lead = round(float(p0["bounds_min"][0]) - 2.4, 3)
+            y0_c = round(0.5 * (float(p0["bounds_min"][1]) + float(p0["bounds_max"][1])), 3)
+            y_all_lo = round(float(bmin[1]) - 0.8, 3)
+            y_all_hi = round(float(bmax[1]) + 0.8, 3)
+            x_wake = round(float(p_last["bounds_max"][0]) + 0.45, 3)
+            y_last_c = round(0.5 * (float(p_last["bounds_min"][1]) + float(p_last["bounds_max"][1])), 3)
+        else:
+            x_lead = round(float(bmin[0]) - 2.4, 3)
+            y0_c = round(0.5 * (float(bmin[1]) + float(bmax[1])), 3)
+            y_all_lo, y_all_hi = round(y0_c - 1.55, 3), round(y0_c + 1.55, 3)
+            x_wake = round(float(bmax[0]) + 0.45, 3)
+            y_last_c = y0_c
+
+        rakes_out: dict[str, dict[str, Any]] = {
+            "rake_v1_driver_outer": {"label": f"V1: Lead Semi Left Edge (Y={y0_c - 1.28:+.2f}m)", "start": [x_lead, round(y0_c - 1.28, 3), 0.25], "end": [x_lead, round(y0_c - 1.28, 3), z_hi], "n_points": 20},
+            "rake_v2_driver_quarter": {"label": f"V2: Lead Quarter-Track Left (Y={y0_c - 0.65:+.2f}m)", "start": [x_lead, round(y0_c - 0.65, 3), 0.25], "end": [x_lead, round(y0_c - 0.65, 3), z_hi], "n_points": 22},
+            "rake_v3_centerline": {"label": "V3: Full-Convoy Centerline (Truck 1 → Gaps → Tail)", "start": [x_lead, y0_c, 0.20], "end": [x_lead, y0_c, round(z_hi + 0.25, 3)], "n_points": 28},
+            "rake_v4_pass_quarter": {"label": f"V4: Lead Quarter-Track Right (Y={y0_c + 0.65:+.2f}m)", "start": [x_lead, round(y0_c + 0.65, 3), 0.25], "end": [x_lead, round(y0_c + 0.65, 3), z_hi], "n_points": 22},
+            "rake_v5_pass_outer": {"label": f"V5: Lead Semi Right Edge (Y={y0_c + 1.28:+.2f}m)", "start": [x_lead, round(y0_c + 1.28, 3), 0.25], "end": [x_lead, round(y0_c + 1.28, 3), z_hi], "n_points": 20},
+            "rake_h1_car_height": {"label": "H1: Bumper / Car-Hood Height Horizontal Sheet (Z=1.05m)", "start": [x_lead, y_all_lo if abs(yaw_deg) >= 2.0 else round(y0_c - 1.55, 3), 1.05], "end": [x_lead, y_all_hi if abs(yaw_deg) >= 2.0 else round(y0_c + 1.55, 3), 1.05], "n_points": 28},
+            "rake_h2_mid_trailer": {"label": "H2: Mid-Trailer Horizontal Shear Sheet (Z=2.45m)", "start": [x_lead, y_all_lo if abs(yaw_deg) >= 2.0 else round(y0_c - 1.55, 3), 2.45], "end": [x_lead, y_all_hi if abs(yaw_deg) >= 2.0 else round(y0_c + 1.55, 3), 2.45], "n_points": 26},
+            "rake_h_roofline": {"label": "H3: Convoy Roofline Overhead Ribbon (Z=4.08m)", "start": [x_lead, round(y0_c - 1.35, 3), 4.08], "end": [x_lead, round(y0_c + 1.35, 3), 4.08], "n_points": 22},
         }
+
+        # Add dedicated gap curtains for EVERY inter-vehicle gap (Gap 1 for 2-rig; Gap 1 + Gap 2 for 3-Truck Platoon!)
+        if len(convoy_parts) >= 2:
+            for gi in range(len(convoy_parts) - 1):
+                pa, pb = convoy_parts[gi], convoy_parts[gi + 1]
+                # Rear edge of vehicle A & nose of vehicle B
+                xa_rear = float(pa["bounds_max"][0])
+                xb_nose = float(pb["bounds_min"][0])
+                xg_mid = round(0.5 * (xa_rear + xb_nose), 3)
+                ya_c = 0.5 * (float(pa["bounds_min"][1]) + float(pa["bounds_max"][1]))
+                yb_c = 0.5 * (float(pb["bounds_min"][1]) + float(pb["bounds_max"][1]))
+                yg_mid = round(0.5 * (ya_c + yb_c), 3)
+                z_lip = round(min(float(pa["bounds_max"][2]), 4.10) + 0.05, 3)
+                gnum = gi + 1
+                rakes_out[f"rake_d{gnum}_roof_lip"] = {
+                    "label": f"G{gnum}a: Truck {gnum} Rear Roof-Lip Shear (X={xa_rear:.1f}m)",
+                    "start": [round(xa_rear, 3), round(yg_mid - 1.25, 3), z_lip],
+                    "end": [round(xa_rear, 3), round(yg_mid + 1.25, 3), z_lip],
+                    "n_points": 22, "direction": "both",
+                }
+                rakes_out[f"rake_d{gnum}_gap_v"] = {
+                    "label": f"G{gnum}b: Gap {gnum} Centerline Vortex Curtain (X={xg_mid:.1f}m)",
+                    "start": [xg_mid, yg_mid, 0.20],
+                    "end": [xg_mid, yg_mid, 4.15],
+                    "n_points": 28, "direction": "both",
+                }
+                rakes_out[f"rake_d{gnum}_gap_h"] = {
+                    "label": f"G{gnum}c: Gap {gnum} Horizontal Wake Sheet (X={xg_mid:.1f}m, Z=1.35m)",
+                    "start": [xg_mid, round(yg_mid - 1.45, 3), 1.35],
+                    "end": [xg_mid, round(yg_mid + 1.45, 3), 1.35],
+                    "n_points": 24, "direction": "both",
+                }
+
+        rakes_out["rake_h4_bed"] = {
+            "label": f"W1: Final Trailing Wake Behind Tail Vehicle (X={x_wake:.1f}m)",
+            "start": [x_wake, round(y_last_c - 1.40, 3), 1.85],
+            "end": [x_wake, round(y_last_c + 1.40, 3), 1.85],
+            "n_points": 24, "direction": "both",
+        }
+        return rakes_out
 
     if not use_scaled:
         return {
@@ -606,7 +719,7 @@ functions
 }}
 """
 
-    stream_lifetime = 26000 if Lw > 25.0 else (12000 if Lw > 10.0 else 5000)
+    stream_lifetime = 55000 if Lw > 55.0 else (32000 if Lw > 25.0 else (12000 if Lw > 10.0 else 5000))
     stream_blocks = []
     for rname, rinfo in rakes.items():
         s0 = rinfo["start"]
@@ -853,8 +966,9 @@ def _extract_streamlines_json(
             idx += 1 + count
             if count < 4:
                 continue
-            # Subsample densely integrated OpenFOAM streamlines to ~75 points per ribbon for smooth 60 FPS WebGL
-            step = max(1, count // 75)
+            # Subsample densely integrated OpenFOAM streamlines (more points on 70-125m 3-truck convoys!)
+            target_pts = 140 if (meta and float(meta["truck_bounds_max"][0] - meta["truck_bounds_min"][0]) > 50.0) else (110 if (meta and float(meta["truck_bounds_max"][0] - meta["truck_bounds_min"][0]) > 25.0) else 75)
+            step = max(1, count // target_pts)
             sel = pt_ids[::step]
             if sel[-1] != pt_ids[-1]:
                 sel = np.append(sel, pt_ids[-1])
