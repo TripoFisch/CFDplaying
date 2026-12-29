@@ -260,7 +260,7 @@ const KNOWN_BASE_PART_IDS = new Set([
   'caterham2008', 'kwk100_1986', 'fl_fla_1990', 'fl_century_2004', 'fl_coronado_2012', 'fl_cascadia_2016',
   'sfm_sf1_2025',
   'pass_rl_fla_base', 'pass_rl_cen_base', 'pass_civ_fla_base',
-  'pass_cat_fla_base', 'pass_f350rv_fla_base', 'pass_fla_cen_base',
+  'pass_cat_fla_base', 'pass_f350rv_fla_base', 'pass_fla_cen_base', 'pass_sf1_fla_base',
 ]);
 
 export function getRunModPartIds(run, partsById) {

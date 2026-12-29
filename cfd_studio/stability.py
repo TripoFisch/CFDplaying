@@ -749,6 +749,20 @@ VEHICLE_SPECS: dict[str, dict[str, Any]] = {
         "ref_mpg": 6.2, "stock_tire_label": "Dual Class 8 11R22.5",
         "source_credit": "Boxfish Multi-Vehicle Passing Aero Lab",
     },
+    "passing_sf1_fla": {
+        "id": "passing_sf1_fla", "vehicle_type": "passing",
+        "base_part_id": "pass_sf1_fla_base",
+        "name": "2025 SuperFastMatt SF1 Passing 1990 FLA 18-Wheeler",
+        "short_name": "SuperFastMatt SF1 Passing 1990 FLA Semi",
+        "subtitle": "Absurd Passing Study · 22-in-Wide Bonneville Streamliner Screaming Past the Worst 13'6\" Brick Semi!",
+        "curb_weight_lbs": 31500.0, "gvwr_lbs": 80000.0, "front_gawr_lbs": 12000.0, "rear_gawr_lbs": 34000.0,
+        "roof_dynamic_limit_lbs": 0.0, "front_weight_frac": 0.50, "stock_cg_height_m": 1.65,
+        "x_front_axle_m": 0.85, "x_rear_axle_m": 18.8, "stock_track_m": 2.08, "unsprung_wheels_lbs": 3200.0,
+        "roll_stiffness_nm_rad": 260000.0, "roll_center_z_m": 0.55, "tire_sidewall_factor": 0.93, "max_susp_roll_deg": 12.0,
+        "base_side_area_m2": 60.0, "base_side_cp_x_m": 10.5, "base_side_cp_z_m": 2.30, "base_ref_area_m2": 11.1,
+        "ref_mpg": 6.0, "stock_tire_label": "Bonneville + Class 8",
+        "source_credit": "Boxfish Multi-Vehicle Passing Aero Lab",
+    },
 }
 
 BASE_VEHICLE_DEFAULTS: dict[str, Any] = VEHICLE_SPECS["ridgeline_mk2"]
@@ -812,6 +826,7 @@ def infer_vehicle_id_for_part(part: dict[str, Any]) -> str:
     if pid.startswith("pass_cat_fla"): return "passing_cat_fla"
     if pid.startswith("pass_f350rv_fla"): return "passing_f350rv_fla"
     if pid.startswith("pass_fla_cen"): return "passing_fla_cen"
+    if pid.startswith("pass_sf1_fla"): return "passing_sf1_fla"
     return "ridgeline_mk2"
 
 
