@@ -848,6 +848,7 @@ def generate_seo_and_ai_assets(
                 "url": f"{base_url}/#megachart",
                 "sameAs": f"{base_url}/data/mega-chart.html",
                 "isAccessibleForFree": True,
+                "license": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
                 "creator": {"@type": "Organization", "@id": "https://tripofisch.com/#organization", "name": "TripoFisch", "url": "https://tripofisch.com/"},
                 "publisher": {"@id": "https://tripofisch.com/#organization"},
                 "dateModified": generated_iso,
