@@ -29,7 +29,7 @@
   <meta name="twitter:image" content="https://tripofisch.com/assets/boxfish-ridgeline-streamers.jpg" />
   <meta name="twitter:image:alt" content="Boxfish 3D OpenFOAM wind tunnel showing surface pressure Cp and 104 airflow streamers over a truck" />
   <link rel="icon" type="image/png" href="./assets/boxfish-icon.png" />
-  <link rel="stylesheet" href="./styles.css?v=19" />
+  <link rel="stylesheet" href="./styles.css?v=20" />
   <!-- BOXFISH_JSONLD -->
   <script defer src="/u/script.js" data-website-id="e683271e-79c6-4a90-a35f-d687b6d03cec" data-host-url="/u" data-do-not-track="true" data-performance="true"></script>
   <script src="./vendor/plotly-2.35.2.min.js"></script>
@@ -48,12 +48,13 @@
       <button type="button" class="nav-btn active" data-tab="compare">1. Build Configurator</button>
       <button type="button" class="nav-btn" data-tab="winners">2. Best Mods &amp; Winners</button>
       <button type="button" class="nav-btn" data-tab="megachart">3. Mega Chart of Doom</button>
-      <button type="button" class="nav-btn" data-tab="about">4. Methodology</button>
+      <button type="button" class="nav-btn" data-tab="vehicles">4. Vehicles &amp; What We Learned</button>
+      <button type="button" class="nav-btn" data-tab="about">5. Methodology</button>
     </nav>
 
     <div class="sys-pills">
       <span class="pill ok" id="pill-dataset">Loading dataset...</span>
-      <a class="pill pill-link" href="https://tripofisch.com/boxfish/findings/">15-Vehicle Findings →</a>
+      <a class="pill pill-link" href="https://tripofisch.com/boxfish/findings/">Summary Report →</a>
       <a class="pill pill-link" href="https://tripofisch.com/fish/boxfish/">About this fish →</a>
     </div>
   </header>
@@ -405,6 +406,14 @@
       </div>
     </section>
 
+    <!-- TAB 4: THE VEHICLES & WHAT WE LEARNED (Dense Left-Nav + Type-Grouped Vehicle Encyclopedia) -->
+    <section class="tab-panel" id="tab-vehicles">
+      <div class="vg-layout">
+        <aside class="vg-sidebar" id="vg-sidebar" aria-label="Vehicle navigation by type"></aside>
+        <div class="vg-main" id="vg-main"></div>
+      </div>
+    </section>
+
     <noscript>
       <div class="card" style="margin-top:16px;">
         <h2>Boxfish — OpenFOAM 3D Vehicle Wind Tunnel &amp; CFD Aerodynamics Dataset</h2>
@@ -559,6 +568,6 @@
     </div>
   </div>
 
-  <script type="module" src="./app.js?v=26"></script>
+  <script type="module" src="./app.js?v=27"></script>
 </body>
 </html>

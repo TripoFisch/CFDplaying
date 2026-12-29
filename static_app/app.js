@@ -20,6 +20,7 @@ import {
   yawLabelFromKey,
 } from './faceted.js?v=18';
 import { analyzeWeightBalanceClient } from './stability_client.js?v=2';
+import { CROSS_FLEET_HIGHLIGHTS, VEHICLE_GUIDE_NOTES } from './vehicles_guide.js?v=1';
 
 const el = (id) => document.getElementById(id);
 
@@ -306,6 +307,7 @@ function switchTab(tabName, updateHash = true) {
   if (tabName === 'stability') refreshStabilityUI();
   if (tabName === 'winners') renderWinnersTab();
   if (tabName === 'megachart') renderMegaChart();
+  if (tabName === 'vehicles') renderVehiclesGuideTab();
   if (updateHash && window.history?.replaceState) {
     let h = '';
     let vUrl = '/boxfish/app/';
@@ -314,6 +316,10 @@ function switchTab(tabName, updateHash = true) {
       h = '#megachart';
       vUrl = '/boxfish/app/megachart';
       vTitle = 'Boxfish — Mega Chart of Doom · TripoFisch';
+    } else if (tabName === 'vehicles') {
+      h = '#vehicles';
+      vUrl = '/boxfish/app/vehicles';
+      vTitle = 'Boxfish — The Vehicles & What We Learned · TripoFisch';
     } else if (tabName === 'winners') {
       h = '#winners';
       vUrl = '/boxfish/app/winners';
@@ -2613,11 +2619,233 @@ function exportMegaChartCsv() {
   URL.revokeObjectURL(url);
 }
 
+let _vgRenderedOnce = false;
+function renderVehiclesGuideTab() {
+  const sidebar = el('vg-sidebar');
+  const main = el('vg-main');
+  if (!sidebar || !main || _vgRenderedOnce) return;
+  _vgRenderedOnce = true;
+
+  const esc = (s) => String(s ?? '')
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+  // Group all known vehicles (and any in VEHICLE_GUIDE_NOTES) by Vehicle Type
+  const runsByVid = new Map();
+  for (const r of (state.allRuns || [])) {
+    const vid = r.vehicle_id || 'ridgeline_mk2';
+    if (!runsByVid.has(vid)) runsByVid.set(vid, []);
+    runsByVid.get(vid).push(r);
+  }
+
+  const allVehList = [];
+  const seenVid = new Set();
+  for (const v of (state.vehicles || [])) {
+    seenVid.add(v.id);
+    allVehList.push(v);
+  }
+  for (const vid of Object.keys(VEHICLE_GUIDE_NOTES)) {
+    if (!seenVid.has(vid)) {
+      allVehList.push({ id: vid, name: vid, short_name: vid });
+    }
+  }
+
+  const byType = new Map();
+  for (const g of VEHICLE_TYPE_GROUPS) byType.set(g.id, []);
+  for (const v of allVehList) {
+    const tid = classifyVehicleType(v.id, v);
+    if (!byType.has(tid)) byType.set(tid, []);
+    byType.get(tid).push(v);
+  }
+
+  // Helper: pick best 70 mph 0 deg stock run + lowest/highest drag 70 mph 0 deg runs
+  const summarizeVehicleRuns = (vid, vruns) => {
+    const calm70 = vruns.filter(r => {
+      const spd = Math.round(parseFloat(r.config?.speed_mph ?? 70) || 70);
+      const yaw = Math.abs(parseFloat(r.config?.yaw_deg ?? 0) || 0);
+      return spd === 70 && yaw < 0.5 && r.metrics?.drag_n != null;
+    });
+    calm70.sort((a, b) => a.metrics.drag_n - b.metrics.drag_n);
+    const tierOrder = { ultimate: 0, eng_aero: 1, quick_aero: 2 };
+    const stockCands = calm70.filter(r => {
+      const mods = getRunModPartIds(r, state.allPartsById);
+      const st = stanceKeyFromConfig(r.config);
+      if (st !== 'stock') return false;
+      if (vid === 'tacoma_2024') return mods.length <= 1;
+      return mods.length === 0;
+    });
+    stockCands.sort((a, b) => (tierOrder[a.preset] ?? 9) - (tierOrder[b.preset] ?? 9));
+    const stock = stockCands[0] || calm70[0] || vruns[0] || null;
+    const best = calm70[0] || null;
+    const worst = calm70.length > 1 ? calm70[calm70.length - 1] : null;
+    return { stock, best, worst };
+  };
+
+  // 1. Build compact Left Sticky Navigation Sidebar grouped by Vehicle Type
+  let navHtml = `<a class="vg-nav-top" href="#vg-highlights" data-vg-jump="vg-highlights">★ Cross-Fleet Discoveries (${CROSS_FLEET_HIGHLIGHTS.length})</a>`;
+  for (const g of VEHICLE_TYPE_GROUPS) {
+    const list = byType.get(g.id) || [];
+    if (!list.length) continue;
+    navHtml += `<div class="vg-nav-group">
+      <div class="vg-nav-group-hdr"><span>${g.icon} ${esc(g.label)}</span><span>${list.length}</span></div>`;
+    for (const v of list) {
+      const cnt = (runsByVid.get(v.id) || []).length;
+      const lbl = v.short_name || v.name || v.id;
+      navHtml += `<button type="button" class="vg-nav-link" data-vg-jump="vg-veh-${esc(v.id)}" data-vg-vid="${esc(v.id)}">
+        <span>${esc(lbl)}</span>
+        <span class="vg-nav-cnt">${cnt}</span>
+      </button>`;
+    }
+    navHtml += `</div>`;
+  }
+  sidebar.innerHTML = navHtml;
+
+  // 2. Build High-Density Main Column (Highlights + Type Sections + Vehicle Cards)
+  const totalRuns = (state.allRuns || []).length;
+  let mainHtml = `
+    <div class="vg-intro-bar" id="vg-highlights">
+      <div class="vg-intro-head">
+        <h2>The Vehicles &amp; What We Learned (${allVehList.length} Vehicles &amp; Experiments · ${totalRuns} OpenFOAM Runs)</h2>
+        <div class="vg-card-actions">
+          <a class="btn-xs" href="./data/mega-chart.html" data-umami-event="boxfish_open_static_table">Static Mega Chart ↗</a>
+          <a class="btn-xs" href="./data/boxfish_cfd_results.csv" download data-umami-event="boxfish_download_csv">Full CSV ↓</a>
+          <a class="btn-xs" href="https://tripofisch.com/boxfish/findings/" data-umami-event="boxfish_open_findings">15-Vehicle Findings Report ↗</a>
+        </div>
+      </div>
+      <div class="hint" style="margin:0;">Dense vehicle-by-vehicle reference covering baseline highway MPG &amp; aero drag, what helped and hurt each vehicle most, rollover/crosswind behavior, and exact 3D model source attribution. Pick any vehicle on the left to jump directly to its engineering dossier.</div>
+      <div class="vg-highlights-grid">
+        ${CROSS_FLEET_HIGHLIGHTS.map(h => `
+          <div class="vg-hl-card">
+            <span class="vg-hl-badge">${esc(h.badge)}</span>
+            <h4>${esc(h.title)}</h4>
+            <p>${esc(h.body)}</p>
+          </div>`).join('')}
+      </div>
+    </div>`;
+
+  for (const g of VEHICLE_TYPE_GROUPS) {
+    const list = byType.get(g.id) || [];
+    if (!list.length) continue;
+    const groupRuns = list.reduce((acc, v) => acc + (runsByVid.get(v.id) || []).length, 0);
+    mainHtml += `<div class="vg-type-hdr" id="vg-type-${esc(g.id)}">
+      <h3>${g.icon} ${esc(g.label)}</h3>
+      <span>${list.length} ${list.length === 1 ? 'vehicle' : 'vehicles / scenarios'} · ${groupRuns} completed runs</span>
+    </div>`;
+
+    for (const v of list) {
+      const vruns = runsByVid.get(v.id) || [];
+      const { stock, best, worst } = summarizeVehicleRuns(v.id, vruns);
+      const note = VEHICLE_GUIDE_NOTES[v.id] || {};
+      const m = stock?.metrics || {};
+      const vname = v.name || v.short_name || v.id;
+      const refMpg = v.ref_mpg != null ? `${Number(v.ref_mpg).toFixed(1).replace(/\.0$/, '')} mpg` : '—';
+      const srcUrl = note.sourceUrl || (v.source_credit && v.source_credit.startsWith('http') ? v.source_credit : '');
+      const srcName = note.sourceName || (v.source_credit || 'Boxfish OpenFOAM Aero Lab');
+      const srcDetail = note.sourceDetail || 'Full-scale 3D OpenFOAM ESI v2606 mesh scaled to OEM dimensions with Boxfish procedural accessories.';
+
+      const bestTitle = best ? canonicalBuildTitle(best, state.allPartsById) : '';
+      const worstTitle = worst ? canonicalBuildTitle(worst, state.allPartsById) : '';
+
+      mainHtml += `
+      <article class="vg-card" id="vg-veh-${esc(v.id)}">
+        <div class="vg-card-top">
+          <div class="vg-card-title-wrap">
+            <h4 class="vg-card-title">${esc(vname)}</h4>
+            <span class="vg-card-era">${esc(note.era || v.subtitle || '')}</span>
+          </div>
+          <div class="vg-card-actions">
+            ${stock ? `<button type="button" class="btn-xs primary" data-vg-open-run="${esc(stock.id)}">Open 3D &amp; Slices →</button>` : ''}
+            <button type="button" class="btn-xs" data-vg-config="${esc(v.id)}">Configure →</button>
+            ${vruns.length ? `<a class="btn-xs" href="./data/vehicles/${esc(v.id)}.html" data-umami-event="boxfish_open_vehicle_dossier" data-umami-event-vehicle="${esc(v.id)}">Static Dossier ↗</a>` : ''}
+          </div>
+        </div>
+
+        <div class="vg-kpi-strip">
+          <span class="vg-kpi-chip">Runs: <strong>${vruns.length}</strong></span>
+          <span class="vg-kpi-chip">Ref Hwy MPG: <strong>${esc(refMpg)}</strong></span>
+          ${m.cd != null ? `<span class="vg-kpi-chip">70 mph Cd: <strong>${Number(m.cd).toFixed(4)}</strong>${m.cda_m2 != null ? ` (CdA ${Number(m.cda_m2).toFixed(2)} m²)` : ''}</span>` : ''}
+          ${m.drag_n != null ? `<span class="vg-kpi-chip">70 mph Drag: <strong>${Number(m.drag_n).toFixed(0)} N</strong>${m.aero_power_hp != null ? ` (${Number(m.aero_power_hp).toFixed(1)} hp)` : ''}</span>` : ''}
+          ${best ? `<span class="vg-kpi-chip good">Lowest 70°0: <button type="button" data-vg-open-run="${esc(best.id)}">${Number(best.metrics.drag_n).toFixed(0)} N</button> (${esc(bestTitle.slice(0, 38))})</span>` : ''}
+          ${worst && worst.id !== best?.id ? `<span class="vg-kpi-chip warn">Highest 70°0: <button type="button" data-vg-open-run="${esc(worst.id)}">${Number(worst.metrics.drag_n).toFixed(0)} N</button> (${esc(worstTitle.slice(0, 38))})</span>` : ''}
+        </div>
+
+        <div class="vg-card-cols">
+          <div class="vg-col">
+            <div class="vg-col-lbl">MPG, Aero &amp; What We Learned</div>
+            <p>${esc(note.mpgNote || 'Full-scale OpenFOAM CFD wind-tunnel profile.')}</p>
+            ${note.comments ? `<p style="color:#94a3b8;">${esc(note.comments)}</p>` : ''}
+          </div>
+          <div class="vg-col">
+            <div class="vg-col-lbl">What Helped &amp; Hurt Most</div>
+            <p><span class="vg-good"><strong>Helped:</strong></span> ${esc(note.helped || 'See live lowest-drag build above.')}</p>
+            <p><span class="vg-hurt"><strong>Hurt:</strong></span> ${esc(note.hurt || 'See live highest-drag build above.')}</p>
+          </div>
+          <div class="vg-col">
+            <div class="vg-col-lbl">3D Model Source &amp; Attribution</div>
+            <p><strong>${esc(srcName)}</strong></p>
+            <p style="color:#94a3b8;">${esc(srcDetail)}</p>
+            ${srcUrl ? `<p><a href="${esc(srcUrl)}" target="_blank" rel="noopener">Source Model Link ↗</a></p>` : ''}
+          </div>
+        </div>
+      </article>`;
+    }
+  }
+  main.innerHTML = mainHtml;
+
+  // Bind Left Sidebar Jump Buttons
+  sidebar.querySelectorAll('[data-vg-jump]').forEach(btn => {
+    btn.addEventListener('click', (e) => {
+      e.preventDefault();
+      const targetId = btn.dataset.vgJump;
+      const target = document.getElementById(targetId);
+      if (target) {
+        target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        sidebar.querySelectorAll('.vg-nav-link').forEach(b => b.classList.toggle('active', b === btn));
+        if (btn.dataset.vgVid) {
+          trackBoxfishEvent('boxfish_guide_jump', { vehicle: btn.dataset.vgVid });
+          if (window.history?.replaceState) {
+            window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}#vehicle=${encodeURIComponent(btn.dataset.vgVid)}`);
+          }
+        }
+      }
+    });
+  });
+
+  // Bind "Open 3D & Slices" and "Configure" buttons inside cards
+  main.querySelectorAll('[data-vg-open-run]').forEach(btn => {
+    btn.addEventListener('click', () => openRunInSlices(btn.dataset.vgOpenRun));
+  });
+  main.querySelectorAll('[data-vg-config]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const vid = btn.dataset.vgConfig;
+      state.facetVehicleId = vid;
+      state.facetPartIds.clear();
+      state.facetStanceKey = null;
+      state.facetSpeedKey = 'all';
+      state.facetYawKey = 'all';
+      const t = classifyVehicleType(vid, state.vehiclesById.get(vid));
+      state.facetOpenGroups.add(`vehicle:${t}`);
+      renderFacetConfigurator();
+      switchTab('compare');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    });
+  });
+}
+
 function applyInitialHashRoute() {
   const h = (window.location.hash || '').trim();
   if (h === '#megachart' || h === '#mega-chart' || h === '#table') {
     switchTab('megachart', false);
     trackBoxfishPageview('/boxfish/app/megachart', 'Boxfish — Mega Chart of Doom · TripoFisch');
+  } else if (h === '#vehicles' || h === '#cars' || h === '#what-we-learned' || h.startsWith('#vehicle=')) {
+    switchTab('vehicles', false);
+    trackBoxfishPageview('/boxfish/app/vehicles', 'Boxfish — The Vehicles & What We Learned · TripoFisch');
+    if (h.startsWith('#vehicle=')) {
+      const targetVid = decodeURIComponent(h.slice(9));
+      setTimeout(() => {
+        const card = document.getElementById(`vg-veh-${targetVid}`);
+        if (card) card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 60);
+    }
   } else if (h === '#winners') {
     switchTab('winners', false);
     trackBoxfishPageview('/boxfish/app/winners', 'Boxfish — Best Mods & Winners · TripoFisch');
