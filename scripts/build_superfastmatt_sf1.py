@@ -191,22 +191,62 @@ def build_kamm_tail_plug_mm(body_mm, x_start=262.0, x_cut=307.6):
     plug = trimesh.Trimesh(vertices=v_s, faces=f_s, process=True)
     plug.fix_normals()
 
-    # Add real SF1 rear bulkhead hardware (matching DPUe5M3Eivd Slide 7):
-    # 1. Centered cylindrical parachute canister (real Ø 190mm = 9.5mm model, protruding 135mm = 6.75mm aft)
-    chute = trimesh.creation.cylinder(radius=4.75, height=9.0, sections=28)
-    chute.apply_transform(trimesh.transformations.rotation_matrix(math.pi / 2.0, [0, 1, 0]))
-    chute.apply_translation([x_cut + 2.2, 0.0, 9.2])
+    # Add real SF1 rear bulkhead hardware (matching dead-on rear photo: flush for push truck + 3D sawtooth chevrons!):
+    # 1. Left & Right vertical sawtooth / triangular chevron trailing-edge bodywork lips (9 teeth per side!)
+    #    Each triangular tooth extends cleanly from x_cut - 1.2mm to x_cut + 2.2mm along the left & right vertical edges!
+    n_teeth = 9
+    z_t_bot = -1.2
+    z_t_top = 17.8
+    dz_tooth = (z_t_top - z_t_bot) / n_teeth
+    tooth_meshes = []
+    hw_rear = 7.2
+    for side in (-1.0, 1.0):
+        for ti in range(n_teeth):
+            z0 = z_t_bot + ti * dz_tooth
+            z_mid = z0 + 0.5 * dz_tooth
+            z1 = z0 + dz_tooth
+            # Follow the gentle inverted-U outer taper near the top teeth
+            def y_edge(zz):
+                if zz <= 10.5:
+                    return side * (hw_rear * 0.98)
+                u = min(1.0, (zz - 10.5) / (18.6 - 10.5))
+                return side * max(2.2, hw_rear * math.sqrt(max(0.05, 1.0 - 0.88 * u * u)))
+            # Build a crisp thin triangular fiberglass chevron prism (thickness ~0.7mm model = 14mm real fiberglass lip!)
+            y0, ym, y1 = y_edge(z0), y_edge(z_mid), y_edge(z1)
+            yin = -side * 0.75
+            # 6 vertices: outer triangle (0,1,2) and inner triangle (3,4,5)
+            tv = np.array([
+                [x_cut - 0.8, y0, z0],
+                [x_cut + 2.1, ym, z_mid],
+                [x_cut - 0.8, y1, z1],
+                [x_cut - 0.8, y0 + yin, z0],
+                [x_cut + 2.1, ym + yin, z_mid],
+                [x_cut - 0.8, y1 + yin, z1],
+            ], dtype=float)
+            tf = np.array([
+                [0, 1, 2], [3, 5, 4],
+                [0, 3, 4], [0, 4, 1],
+                [1, 4, 5], [1, 5, 2],
+                [2, 5, 3], [2, 3, 0],
+            ], dtype=int)
+            tm = trimesh.Trimesh(vertices=tv, faces=tf, process=True)
+            tm.fix_normals()
+            tooth_meshes.append(tm)
 
-    # 2. Upper exhaust outlet pipe directly under dorsal fin base (real Ø 88mm = 4.4mm model, protruding 110mm = 5.5mm aft)
-    exh = trimesh.creation.cylinder(radius=2.1, height=8.0, sections=20)
+    # 2. Upper exhaust outlet rim tucked FLUSH inside the serrated tail opening (no protrusion for push truck!)
+    exh = trimesh.creation.cylinder(radius=2.1, height=4.0, sections=22)
     exh.apply_transform(trimesh.transformations.rotation_matrix(math.pi / 2.0, [0, 1, 0]))
-    exh.apply_translation([x_cut + 1.8, 0.0, 16.5])
+    exh.apply_translation([x_cut - 1.6, 0.0, 14.8])
 
-    # 3. Small fin-top camera/telemetry pod on upper trailing edge of vertical fin (matching Slide 7!)
+    # 3. Recessed flush vertical parachute pack & push-pad tucked cleanly inside the rear opening!
+    chute = trimesh.creation.box(extents=[3.2, 5.4, 12.2])
+    chute.apply_translation([x_cut - 1.4, 0.0, 5.8])
+
+    # 4. Small fin-top camera/telemetry pod on upper trailing edge of vertical fin
     pod = trimesh.creation.box(extents=[9.0, 3.2, 2.8])
     pod.apply_translation([x_cut - 7.5, 0.0, 49.5])
 
-    return trimesh.util.concatenate([plug, chute, exh, pod])
+    return trimesh.util.concatenate([plug, exh, chute, pod] + tooth_meshes)
 
 
 def find_wheel_centers_mm(body_mm):
