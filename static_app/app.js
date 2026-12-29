@@ -231,10 +231,35 @@ async function ensureRunDetail(runId) {
   return run;
 }
 
+let _lastTrackedVirtualUrl = '';
 function trackBoxfishEvent(eventName, payload = {}) {
   try {
     if (typeof window !== 'undefined' && window.umami && typeof window.umami.track === 'function') {
       window.umami.track(eventName, payload);
+    }
+  } catch (_) {}
+}
+
+function trackBoxfishPageview(virtualPath, virtualTitle) {
+  try {
+    if (!virtualPath || virtualPath === _lastTrackedVirtualUrl) return;
+    _lastTrackedVirtualUrl = virtualPath;
+    const send = () => {
+      try {
+        if (typeof window !== 'undefined' && window.umami && typeof window.umami.track === 'function') {
+          window.umami.track(props => ({
+            ...props,
+            url: virtualPath,
+            title: virtualTitle || document.title,
+          }));
+          return true;
+        }
+      } catch (_) {}
+      return false;
+    };
+    if (!send()) {
+      // If deferred /u/script.js hasn't finished initializing yet, retry once shortly
+      setTimeout(send, 1200);
     }
   } catch (_) {}
 }
@@ -283,13 +308,33 @@ function switchTab(tabName, updateHash = true) {
   if (tabName === 'megachart') renderMegaChart();
   if (updateHash && window.history?.replaceState) {
     let h = '';
-    if (tabName === 'megachart') h = '#megachart';
-    else if (tabName === 'winners') h = '#winners';
-    else if (tabName === 'about') h = '#methodology';
-    else if (tabName === 'results' && state.activeRunId) h = `#run=${encodeURIComponent(state.activeRunId)}`;
-    else if (tabName === 'stability' && state.wbRunId) h = `#wb=${encodeURIComponent(state.wbRunId)}`;
+    let vUrl = '/boxfish/app/';
+    let vTitle = 'Boxfish — Build Configurator · TripoFisch';
+    if (tabName === 'megachart') {
+      h = '#megachart';
+      vUrl = '/boxfish/app/megachart';
+      vTitle = 'Boxfish — Mega Chart of Doom · TripoFisch';
+    } else if (tabName === 'winners') {
+      h = '#winners';
+      vUrl = '/boxfish/app/winners';
+      vTitle = 'Boxfish — Best Mods & Winners · TripoFisch';
+    } else if (tabName === 'about') {
+      h = '#methodology';
+      vUrl = '/boxfish/app/methodology';
+      vTitle = 'Boxfish — CFD Methodology · TripoFisch';
+    } else if (tabName === 'results' && state.activeRunId) {
+      h = `#run=${encodeURIComponent(state.activeRunId)}`;
+      vUrl = `/boxfish/app/run/${encodeURIComponent(state.activeRunId)}`;
+      const rr = state.allRunsById.get(state.activeRunId);
+      vTitle = rr?.name ? `Boxfish CFD — ${rr.name}` : `Boxfish Run ${state.activeRunId}`;
+    } else if (tabName === 'stability' && state.wbRunId) {
+      h = `#wb=${encodeURIComponent(state.wbRunId)}`;
+      vUrl = `/boxfish/app/weight-balance/${encodeURIComponent(state.wbRunId)}`;
+      vTitle = `Boxfish Weight & Balance — ${state.wbRunId}`;
+    }
     const nextUrl = window.location.pathname + window.location.search + h;
     if (window.location.hash !== h) window.history.replaceState(null, '', nextUrl);
+    trackBoxfishPageview(vUrl, vTitle);
     trackBoxfishEvent('boxfish_tab', { tab: tabName });
   }
   setTimeout(() => window.dispatchEvent(new Event('resize')), 40);
@@ -1714,6 +1759,7 @@ async function open3DViewer(runId, title, opts = {}) {
   v3d.runName = title;
   v3d.active = true;
   trackBoxfishEvent('boxfish_open_3d', { run_id: runId });
+  trackBoxfishPageview(`/boxfish/app/3d/${encodeURIComponent(runId)}`, `Boxfish 3D Streamers — ${title}`);
   el('v3d-title').textContent = `3D Wind Tunnel — ${title}`;
   el('viewer3d-modal').classList.remove('hidden');
 
@@ -2571,10 +2617,13 @@ function applyInitialHashRoute() {
   const h = (window.location.hash || '').trim();
   if (h === '#megachart' || h === '#mega-chart' || h === '#table') {
     switchTab('megachart', false);
+    trackBoxfishPageview('/boxfish/app/megachart', 'Boxfish — Mega Chart of Doom · TripoFisch');
   } else if (h === '#winners') {
     switchTab('winners', false);
+    trackBoxfishPageview('/boxfish/app/winners', 'Boxfish — Best Mods & Winners · TripoFisch');
   } else if (h === '#methodology' || h === '#about') {
     switchTab('about', false);
+    trackBoxfishPageview('/boxfish/app/methodology', 'Boxfish — CFD Methodology · TripoFisch');
   } else if (h.startsWith('#run=')) {
     const rid = decodeURIComponent(h.slice(5));
     if (state.allRunsById.has(rid)) openRunInSlices(rid);
@@ -2585,6 +2634,7 @@ function applyInitialHashRoute() {
       state.activeRunId = rid;
       state.wbRunId = rid;
       switchTab('stability', false);
+      trackBoxfishPageview(`/boxfish/app/weight-balance/${encodeURIComponent(rid)}`, `Boxfish Weight & Balance — ${rid}`);
     } else {
       switchTab('compare', false);
     }

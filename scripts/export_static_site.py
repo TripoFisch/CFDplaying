@@ -740,7 +740,9 @@ def generate_seo_and_ai_assets(
         noise_db = ac.get("max_oaspl_dba") if ac.get("max_oaspl_dba") is not None else ac.get("broadband_roof_peak_db")
         rows.append({
             "run_id": r["id"],
+            "vehicle_id": vid,
             "vehicle": vspec.get("short_name") or vspec.get("name") or vid,
+            "run_name": r.get("name") or "",
             "mesh_tier": preset_short.get(preset, preset),
             "analysis_solver": method,
             "cells_m": round(float(m["cell_count"]) / 1e6, 2) if m.get("cell_count") is not None else None,
@@ -832,83 +834,179 @@ def generate_seo_and_ai_assets(
                     out_row.append(v)
             w.writerow(out_row)
 
-    # 2. Schema.org Dataset + WebApplication JSON-LD
+    # 2. Schema.org Dataset + WebApplication + BreadcrumbList + FAQPage JSON-LD
     veh_names = [v.get("short_name") or v.get("name") for v in index_doc.get("vehicles") or []]
-    jsonld_obj = {
-        "@context": "https://schema.org",
-        "@graph": [
+    faq_items = [
+        (
+            "How much highway MPG does a tonneau cover actually save on a pickup truck?",
+            "In Boxfish full-scale OpenFOAM 3D CFD tests at 70 mph, flush folding tonneau covers save roughly 2% to 4% aerodynamic drag (+0.2 to +0.5 MPG on modern midsize/full-size pickups), while removing a factory front chin air dam or adding tall rooftop cargo costs significantly more fuel than a tonneau recovers.",
+        ),
+        (
+            "How far behind an 18-wheeler do you get highway drafting fuel savings, and what happens in crosswinds?",
+            "In calm 0-degree headwinds at 70 mph, Boxfish CFD shows a car or pickup still saves 41% to 43% aerodynamic drag at a safe 100 ft (1-second) following distance behind a 53-ft semi-trailer (and up to 73% to 82% at an unsafe 10 ft tailgate). However, even a moderate 12 to 25 mph crosswind (+10 to +20 deg yaw) blows the semi's wake sideways out of the lane and eliminates drafting savings at 50 to 100 ft.",
+        ),
+        (
+            "How much aerodynamic drag does 3-truck semi-truck platooning save?",
+            "Boxfish isolated per-truck OpenFOAM simulations of three full 53-ft Class 8 semi-trucks (2004 Century, 2016 Cascadia, 2012 Coronado) at 70 mph show 23.8% convoy-wide drag savings at 100 ft, 28.5% at 50 ft, 33.9% at 25 ft, and 44.4% (-219 hp) at 10 ft — with the middle truck cutting up to 63.1% of its solo aerodynamic drag.",
+        ),
+        (
+            "What happens aerodynamically when a pickup truck passes a flat-front 18-wheeler?",
+            "In Boxfish 6.4M-cell Detailed 2x passing simulations of a loaded 2020 Honda Ridgeline passing a 1990 Freightliner FLA cabover at 70 mph, the passing pickup's drag drops 44.7% in the rear wake, rebounds alongside the trailer, and spikes to +48.7% above solo (2.69x rear-wake drag) with doubled lift when hitting the cab's high-pressure bow wave.",
+        ),
+        (
+            "How much drag do semi-trailer side skirts and rear boat-tails save?",
+            "On a 2004 Freightliner Century pulling a 53-ft dry van at 70 mph, Boxfish CFD measured -6.6% drag from trailer side skirts, -8.0% from a rear boat-tail, -13.5% combined (cleaner than a bobtail tractor alone), and -17.1% (Cd 0.506) with the full optimal trailer aero stack.",
+        ),
+        (
+            "How are Boxfish OpenFOAM CFD simulations validated and licensed?",
+            "All simulations run full-scale 3D OpenFOAM ESI v2606 (k-omega SST RANS from 2M to 6.5M cells plus 13M to 17M cell transient IDDES ULTIMATE runs with moving road, spinning wheels, and virtual acoustic microphones). The dataset, static HTML tables, and CSV are free and open under CC BY-NC-SA 4.0.",
+        ),
+    ]
+    dataset_node = {
+        "@type": "Dataset",
+        "name": "Boxfish — OpenFOAM 3D Vehicle Wind Tunnel & CFD Aerodynamics Dataset",
+        "description": (
+            f"Open, full-scale OpenFOAM ESI v2606 3D computational fluid dynamics (CFD) wind tunnel dataset "
+            f"covering {len(rows)} completed runs across {len(veh_names)} vehicles & multi-vehicle experiments "
+            f"({', '.join(veh_names[:14])}{', and more' if len(veh_names) > 14 else ''}) — measuring drag Cd/CdA, "
+            f"highway MPG, crosswind stability & rollover, Class 8 18-wheeler trailer aero, 3-truck platooning, "
+            f"highway drafting, passing semi-trucks, 300 mph land-speed streamliners, and IDDES aeroacoustics."
+        ),
+        "url": f"{base_url}/#megachart",
+        "sameAs": f"{base_url}/data/mega-chart.html",
+        "isAccessibleForFree": True,
+        "license": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+        "creator": {"@type": "Organization", "@id": "https://tripofisch.com/#organization", "name": "TripoFisch", "url": "https://tripofisch.com/"},
+        "publisher": {"@id": "https://tripofisch.com/#organization"},
+        "dateModified": generated_iso,
+        "keywords": [
+            "OpenFOAM CFD", "vehicle aerodynamics database", "drag coefficient Cd CdA",
+            "Honda Ridgeline aerodynamics MPG", "2024 Toyota Tacoma drag coefficient",
+            "tonneau cover MPG", "roof rack drag", "rooftop tent aerodynamics",
+            "18-wheeler semi truck aerodynamics", "trailer side skirts boat tail MPG",
+            "3-truck semi platooning CFD", "highway drafting distance behind semi truck",
+            "passing an 18-wheeler aerodynamics bow wave", "crosswind rollover CFD",
+            "SuperFastMatt SF1 Bonneville 300 mph CFD", "Caterham R500 aerodynamics",
+            "Ford F-150 Raptor Silverado Wrangler Forester El Camino CFD", "Boxfish TripoFisch",
+        ],
+        "variableMeasured": [
+            "Drag Coefficient (Cd)", "Drag Area (CdA m^2)", "Aerodynamic Drag Force (N)",
+            "Estimated Highway Fuel Economy (MPG)", "Aerodynamic Power (HP)",
+            "Lift Coefficient (Cl)", "Crosswind Side Force Coefficient (Cs)",
+            "Aeroacoustic Wind Noise (dBA / dB)", "Finite-Volume Mesh Cell Count",
+            "Per-Vehicle Isolated Platooning & Passing Drag Force (N)",
+        ],
+        "distribution": [
             {
-                "@type": "Dataset",
-                "name": "Boxfish — OpenFOAM 3D Truck Wind Tunnel CFD Aerodynamics Dataset",
-                "description": (
-                    f"Full-scale OpenFOAM ESI v2606 3D computational fluid dynamics (CFD) wind tunnel measurements "
-                    f"covering {len(rows)} completed runs across {', '.join(veh_names)} with aftermarket bed covers, "
-                    f"campers, bed racks, roof racks, rooftop tents, lift kits, oversized tires, running boards, and crosswind yaw sweeps."
-                ),
-                "url": f"{base_url}/#megachart",
-                "sameAs": f"{base_url}/data/mega-chart.html",
-                "isAccessibleForFree": True,
-                "license": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
-                "creator": {"@type": "Organization", "@id": "https://tripofisch.com/#organization", "name": "TripoFisch", "url": "https://tripofisch.com/"},
-                "publisher": {"@id": "https://tripofisch.com/#organization"},
-                "dateModified": generated_iso,
-                "keywords": [
-                    "OpenFOAM CFD", "vehicle aerodynamics", "Honda Ridgeline drag coefficient",
-                    "2024 Toyota Tacoma aerodynamics", "1991 Honda Civic drag coefficient",
-                    "2022 Jeep Wrangler aerodynamics", "tonneau cover MPG", "roof rack drag",
-                    "rooftop tent aerodynamics", "crosswind yaw CFD", "CdA", "Boxfish",
-                ],
-                "variableMeasured": [
-                    "Drag Coefficient (Cd)", "Drag Area (CdA m^2)", "Aerodynamic Drag Force (N)",
-                    "Estimated Highway Fuel Economy (MPG)", "Aerodynamic Power (HP)",
-                    "Lift Coefficient (Cl)", "Crosswind Side Force Coefficient (Cs)",
-                    "Aeroacoustic Wind Noise (dBA / dB)", "Finite-Volume Mesh Cell Count",
-                ],
-                "distribution": [
-                    {
-                        "@type": "DataDownload",
-                        "encodingFormat": "text/csv",
-                        "contentUrl": f"{base_url}/data/boxfish_cfd_results.csv",
-                        "name": "Boxfish Mega Chart of Doom (Full CSV)",
-                    },
-                    {
-                        "@type": "DataDownload",
-                        "encodingFormat": "application/json",
-                        "contentUrl": f"{base_url}/data/index.json",
-                        "name": "Boxfish Structured CFD Index (JSON)",
-                    },
-                    {
-                        "@type": "DataDownload",
-                        "encodingFormat": "text/html",
-                        "contentUrl": f"{base_url}/data/mega-chart.html",
-                        "name": "Boxfish Full CFD Results Table (Static HTML)",
-                    },
-                ],
+                "@type": "DataDownload",
+                "encodingFormat": "text/csv",
+                "contentUrl": f"{base_url}/data/boxfish_cfd_results.csv",
+                "name": "Boxfish Mega Chart of Doom (Full CSV)",
             },
             {
-                "@type": "WebApplication",
-                "name": "Boxfish 3D Truck Wind Tunnel Explorer",
-                "url": f"{base_url}/",
-                "applicationCategory": "EngineeringApplication",
-                "operatingSystem": "Web Browser (WebGL)",
-                "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"},
+                "@type": "DataDownload",
+                "encodingFormat": "application/json",
+                "contentUrl": f"{base_url}/data/index.json",
+                "name": "Boxfish Structured CFD Index (JSON)",
+            },
+            {
+                "@type": "DataDownload",
+                "encodingFormat": "text/html",
+                "contentUrl": f"{base_url}/data/mega-chart.html",
+                "name": "Boxfish Full CFD Results Table (Static HTML)",
+            },
+            {
+                "@type": "DataDownload",
+                "encodingFormat": "text/markdown",
+                "contentUrl": f"{base_url}/llms-full.txt",
+                "name": "Boxfish AI & LLM Full Findings Briefing (Markdown)",
             },
         ],
     }
-    jsonld_tag = f'<script type="application/ld+json">\n{json.dumps(jsonld_obj, indent=2)}\n</script>'
+    faq_node = {
+        "@type": "FAQPage",
+        "mainEntity": [
+            {
+                "@type": "Question",
+                "name": q,
+                "acceptedAnswer": {"@type": "Answer", "text": a},
+            }
+            for q, a in faq_items
+        ],
+    }
+    app_jsonld_obj = {
+        "@context": "https://schema.org",
+        "@graph": [
+            dataset_node,
+            {
+                "@type": "WebApplication",
+                "name": "Boxfish 3D Vehicle Wind Tunnel Explorer",
+                "url": f"{base_url}/",
+                "applicationCategory": "EngineeringApplication",
+                "operatingSystem": "Web Browser (WebGL)",
+                "screenshot": "https://tripofisch.com/assets/boxfish-ridgeline-streamers.jpg",
+                "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"},
+            },
+            {
+                "@type": "BreadcrumbList",
+                "itemListElement": [
+                    {"@type": "ListItem", "position": 1, "name": "TripoFisch", "item": "https://tripofisch.com/"},
+                    {"@type": "ListItem", "position": 2, "name": "Boxfish", "item": "https://tripofisch.com/boxfish/"},
+                    {"@type": "ListItem", "position": 3, "name": "Interactive 3D Wind Tunnel", "item": f"{base_url}/"},
+                ],
+            },
+            faq_node,
+        ],
+    }
+    app_jsonld_tag = f'<script type="application/ld+json">\n{json.dumps(app_jsonld_obj, indent=2)}\n</script>'
 
     # Inject live JSON-LD into exported index.html
     idx_html_path = out_dir / "index.html"
     if idx_html_path.exists():
         raw_html = idx_html_path.read_text(encoding="utf-8")
         if "<!-- BOXFISH_JSONLD -->" in raw_html:
-            idx_html_path.write_text(raw_html.replace("<!-- BOXFISH_JSONLD -->", jsonld_tag), encoding="utf-8")
+            idx_html_path.write_text(raw_html.replace("<!-- BOXFISH_JSONLD -->", app_jsonld_tag), encoding="utf-8")
 
-    # 3. Pure Semantic Zero-JS HTML5 Table (data/mega-chart.html)
+    # Group rows by vehicle_id for per-vehicle static SEO dossier pages & Mega Chart directory
     esc = html_lib.escape
-    th_cells = "".join(f'<th scope="col">{esc(lbl)}</th>' for _, lbl in csv_cols[:-1]) + '<th scope="col">Interactive 3D &amp; Slices</th>'
-    tr_lines = []
+    umami_tag = '<script defer src="/u/script.js" data-website-id="e683271e-79c6-4a90-a35f-d687b6d03cec" data-host-url="/u" data-do-not-track="true" data-performance="true"></script>'
+    rows_by_vid: dict[str, list[dict[str, Any]]] = {}
     for row in rows:
+        rows_by_vid.setdefault(row["vehicle_id"], []).append(row)
+
+    # Pick a nice preview image per vehicle from exported run renders if present
+    runs_by_id = {r["id"]: r for r in runs}
+    veh_preview_url: dict[str, str] = {}
+    for vid, vrows in rows_by_vid.items():
+        chosen = "https://tripofisch.com/assets/boxfish-ridgeline-streamers.jpg"
+        # Prefer 70 mph 0 deg calm run with a rendered preview image
+        ordered_vr = sorted(
+            vrows,
+            key=lambda x: (
+                0 if (x["speed_mph"] == 70 and abs(x["yaw_deg"]) < 0.5) else 1,
+                0 if x["mesh_tier"] == "ULTIMATE" else (1 if x["mesh_tier"] == "Detailed 2x" else 2),
+                x["drag_n"] if x["drag_n"] is not None else 1e9,
+            ),
+        )
+        for vr in ordered_vr:
+            r_obj = runs_by_id.get(vr["run_id"]) or {}
+            rends = r_obj.get("renders") or {}
+            for rk in ("hero_iso", "cp_3d", "iso_cp", "slices_overview", "y3_centerline_u_mag"):
+                if rends.get(rk):
+                    chosen = f"{base_url}/{rends[rk].lstrip('./')}"
+                    break
+            else:
+                # Check standard exported render path on disk
+                rdir = data_dir / "runs" / vr["run_id"]
+                for fn in ("hero_iso.png", "cp_iso.png", "slices/y3_centerline_u_mag.png", "slices/z3_doors_u_mag.png"):
+                    if (rdir / fn).exists():
+                        chosen = f"{base_url}/data/runs/{vr['run_id']}/{fn}"
+                        break
+            if chosen != "https://tripofisch.com/assets/boxfish-ridgeline-streamers.jpg":
+                break
+        veh_preview_url[vid] = chosen
+
+    def _render_tr(row: dict[str, Any], link_prefix: str = "../") -> str:
         tds = []
         for key, _ in csv_cols[:-1]:
             v = row.get(key)
@@ -923,62 +1021,305 @@ def generate_seo_and_ai_assets(
                     tds.append('<td class="na">Not run</td>')
             else:
                 tds.append(f"<td>{esc(str(v))}</td>")
-        tds.append(f'<td><a href="../#run={esc(row["run_id"])}">Open 3D &amp; Slices →</a></td>')
-        tr_lines.append("<tr>" + "".join(tds) + "</tr>")
+        tds.append(
+            f'<td><a href="{link_prefix}#run={esc(row["run_id"])}" data-umami-event="boxfish_static_open_3d">Open 3D &amp; Slices →</a></td>'
+        )
+        return (
+            f'<tr data-vid="{esc(row["vehicle_id"])}" data-tier="{esc(row["mesh_tier"])}">'
+            + "".join(tds)
+            + "</tr>"
+        )
+
+    # 3. Dedicated Zero-JS Per-Vehicle & Scenario SEO Dossier Pages (data/vehicles/<vid>.html)
+    veh_dir = data_dir / "vehicles"
+    veh_dir.mkdir(parents=True, exist_ok=True)
+    sorted_vids = sorted(rows_by_vid.keys(), key=lambda v: (vehicles.get(v, {}).get("short_name") or v).lower())
+
+    veh_dir_cards = []
+    veh_leaderboard_md = []
+    sitemap_urls: list[tuple[str, str, str]] = [
+        (f"{base_url}/", "1.0", "daily"),
+        (f"{base_url}/data/mega-chart.html", "0.95", "daily"),
+        (f"{base_url}/llms.txt", "0.7", "daily"),
+        (f"{base_url}/llms-full.txt", "0.75", "daily"),
+        (f"{base_url}/data/boxfish_cfd_results.csv", "0.8", "daily"),
+    ]
+
+    shared_static_css = """
+    body{margin:0;padding:20px;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:#0b0f17;color:#e6edf7;font-size:13px;line-height:1.5;}
+    a{color:#38bdf8;} a:hover{color:#7dd3fc;}
+    header,section,footer{max-width:1440px;margin:0 auto 18px;}
+    h1{margin:0 0 6px;font-size:24px;color:#f8fafc;}
+    h2{margin:18px 0 10px;font-size:17px;color:#f1f5f9;}
+    .crumb{font-size:12px;color:#94a3b8;margin-bottom:8px;}
+    .meta{color:#94a3b8;margin:0 0 12px;}
+    .links{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px;}
+    .links a{background:#131926;border:1px solid #263148;padding:7px 12px;border-radius:7px;text-decoration:none;font-weight:600;}
+    .links a.primary{background:#0284c7;border-color:#38bdf8;color:#fff;}
+    .kpi-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:10px;margin:14px 0;}
+    .kpi{background:#111827;border:1px solid #233048;border-radius:9px;padding:10px 12px;}
+    .kpi .k{font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:#94a3b8;}
+    .kpi .v{font-size:19px;font-weight:700;color:#f8fafc;margin-top:2px;}
+    .kpi .s{font-size:11.5px;color:#94a3b8;margin-top:2px;}
+    .veh-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:9px;margin:10px 0 18px;}
+    .veh-card{display:block;background:#111827;border:1px solid #233048;border-radius:8px;padding:9px 11px;text-decoration:none;color:#e2e8f0;}
+    .veh-card:hover{border-color:#38bdf8;background:#162033;}
+    .veh-card strong{display:block;color:#f8fafc;font-size:13px;margin-bottom:3px;}
+    .veh-card span{font-size:11.5px;color:#94a3b8;}
+    .filter-bar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:0 auto 10px;max-width:1440px;background:#111827;border:1px solid #233048;padding:10px 12px;border-radius:8px;}
+    .filter-bar input,.filter-bar select{background:#0b1120;color:#e2e8f0;border:1px solid #334155;border-radius:6px;padding:6px 10px;font-size:12.5px;}
+    .wrap{overflow:auto;border:1px solid #263148;border-radius:8px;background:#0f1522;max-width:1440px;margin:0 auto;}
+    table{border-collapse:collapse;width:max-content;min-width:100%;font-size:12px;}
+    th,td{padding:6px 9px;border-bottom:1px solid #1e293b;border-right:1px solid #1a2233;text-align:left;white-space:nowrap;}
+    thead th{position:sticky;top:0;background:#141c2d;color:#cbd5e1;font-weight:700;cursor:pointer;user-select:none;}
+    thead th:hover{background:#1d2a42;color:#fff;}
+    tbody tr:nth-child(even){background:rgba(19,25,38,0.55);}
+    td.abs{color:#475569;text-align:center;}
+    td.na{color:#64748b;font-style:italic;}
+    .faq{background:#111827;border:1px solid #233048;border-radius:9px;padding:14px 16px;}
+    .faq details{border-top:1px solid #1e293b;padding:8px 0;}
+    .faq details:first-of-type{border-top:none;}
+    .faq summary{cursor:pointer;font-weight:600;color:#f8fafc;}
+    .faq p{margin:6px 0 0;color:#cbd5e1;}
+    """
+
+    th_cells = "".join(f'<th scope="col">{esc(lbl)}</th>' for _, lbl in csv_cols[:-1]) + '<th scope="col">Interactive 3D &amp; Slices</th>'
+
+    for vid in sorted_vids:
+        vrows = rows_by_vid[vid]
+        vspec = vehicles.get(vid) or {"id": vid, "name": vid, "short_name": vid}
+        vname = vspec.get("name") or vspec.get("short_name") or vid
+        vshort = vspec.get("short_name") or vname
+        vsub = vspec.get("subtitle") or "OpenFOAM ESI v2606 Full-Scale 3D Wind Tunnel Dataset"
+
+        calm70 = [x for x in vrows if x["speed_mph"] == 70 and abs(x["yaw_deg"]) < 0.5 and x["drag_n"] is not None]
+        calm70_sorted = sorted(calm70, key=lambda x: x["drag_n"])
+        stock70 = _find_stock_base(vid, "eng_aero", 70) or _find_stock_base(vid, "quick_aero", 70)
+        s_cd = round(float((stock70.get("metrics") or {}).get("cd")), 4) if stock70 and (stock70.get("metrics") or {}).get("cd") is not None else (calm70_sorted[0]["cd"] if calm70_sorted else None)
+        s_cda = round(float((stock70.get("metrics") or {}).get("cda_m2")), 3) if stock70 and (stock70.get("metrics") or {}).get("cda_m2") is not None else (calm70_sorted[0]["cda_m2"] if calm70_sorted else None)
+        s_fd = round(float((stock70.get("metrics") or {}).get("drag_n")), 1) if stock70 and (stock70.get("metrics") or {}).get("drag_n") is not None else (calm70_sorted[0]["drag_n"] if calm70_sorted else None)
+        s_hp = round(float((stock70.get("metrics") or {}).get("aero_power_hp")), 1) if stock70 and (stock70.get("metrics") or {}).get("aero_power_hp") is not None else (calm70_sorted[0]["aero_power_hp"] if calm70_sorted else None)
+        best70 = calm70_sorted[0] if calm70_sorted else None
+        worst70 = calm70_sorted[-1] if calm70_sorted else None
+        hero_rid = (stock70["id"] if stock70 else (best70["run_id"] if best70 else vrows[0]["run_id"]))
+
+        v_url = f"{base_url}/data/vehicles/{vid}.html"
+        sitemap_urls.append((v_url, "0.85", "weekly"))
+
+        summary_bits = [f"{len(vrows)} CFD runs"]
+        if s_cd is not None:
+            summary_bits.append(f"Cd {s_cd:.3f}")
+        if s_fd is not None:
+            summary_bits.append(f"{s_fd:,.0f} N @ 70 mph")
+        veh_dir_cards.append(
+            f'<a class="veh-card" href="./vehicles/{esc(vid)}.html" data-umami-event="boxfish_open_vehicle_dossier" data-umami-event-vehicle="{esc(vid)}">'
+            f'<strong>{esc(vshort)}</strong>'
+            f'<span>{esc(" · ".join(summary_bits))}</span>'
+            f'</a>'
+        )
+        veh_leaderboard_md.append(
+            f"| [{vshort}]({v_url}) | {len(vrows)} | {f'{s_cd:.4f}' if s_cd is not None else '—'} | "
+            f"{f'{s_cda:.3f} m²' if s_cda is not None else '—'} | "
+            f"{f'{s_fd:,.1f} N' if s_fd is not None else '—'} | "
+            f"{f'{s_hp:.1f} hp' if s_hp is not None else '—'} |"
+        )
+
+        v_jsonld = {
+            "@context": "https://schema.org",
+            "@graph": [
+                {
+                    "@type": "Dataset",
+                    "name": f"{vname} — Boxfish OpenFOAM 3D CFD Aerodynamics Dataset",
+                    "description": (
+                        f"Full-scale OpenFOAM 3D CFD wind-tunnel measurements for the {vname} ({len(vrows)} completed runs): "
+                        f"drag coefficient Cd {s_cd if s_cd is not None else 'measured'}, drag force, highway MPG impact, "
+                        f"crosswind yaw stability, lift, and interactive 3D airflow streamers."
+                    ),
+                    "url": v_url,
+                    "isAccessibleForFree": True,
+                    "license": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+                    "creator": {"@type": "Organization", "@id": "https://tripofisch.com/#organization", "name": "TripoFisch", "url": "https://tripofisch.com/"},
+                    "publisher": {"@id": "https://tripofisch.com/#organization"},
+                    "dateModified": generated_iso,
+                    "isPartOf": {"@type": "Dataset", "name": "Boxfish — OpenFOAM 3D Vehicle Wind Tunnel & CFD Aerodynamics Dataset", "url": f"{base_url}/data/mega-chart.html"},
+                    "distribution": [
+                        {"@type": "DataDownload", "encodingFormat": "text/csv", "contentUrl": f"{base_url}/data/boxfish_cfd_results.csv", "name": "Boxfish Full CSV Dataset"},
+                    ],
+                },
+                {
+                    "@type": "BreadcrumbList",
+                    "itemListElement": [
+                        {"@type": "ListItem", "position": 1, "name": "TripoFisch", "item": "https://tripofisch.com/"},
+                        {"@type": "ListItem", "position": 2, "name": "Boxfish", "item": "https://tripofisch.com/boxfish/"},
+                        {"@type": "ListItem", "position": 3, "name": "Mega Chart of Doom", "item": f"{base_url}/data/mega-chart.html"},
+                        {"@type": "ListItem", "position": 4, "name": vshort, "item": v_url},
+                    ],
+                },
+            ],
+        }
+        v_og_img = veh_preview_url.get(vid, "https://tripofisch.com/assets/boxfish-ridgeline-streamers.jpg")
+        v_tr_lines = [_render_tr(vr, link_prefix="../../") for vr in vrows]
+        v_html = f"""<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{esc(vname)} — OpenFOAM CFD Wind Tunnel Results, Cd, Drag &amp; MPG · Boxfish</title>
+  <meta name="description" content="{esc(vname)} full-scale OpenFOAM 3D CFD aerodynamics ({len(vrows)} runs): {f'Cd {s_cd:.4f}, {s_fd:,.1f} N ({s_hp:.1f} hp) at 70 mph, ' if s_cd is not None and s_fd is not None else ''}aftermarket accessories, crosswind yaw stability, and interactive 3D wind-tunnel streamers." />
+  <meta name="author" content="TripoFisch" />
+  <meta name="theme-color" content="#0b0f17" />
+  <meta name="robots" content="index,follow,max-image-preview:large,max-snippet:-1,max-video-preview:-1" />
+  <link rel="canonical" href="{esc(v_url)}" />
+  <link rel="alternate" type="text/csv" title="Boxfish Full CFD Dataset (CSV)" href="../boxfish_cfd_results.csv" />
+  <link rel="alternate" type="text/markdown" title="Boxfish AI &amp; LLM Briefing" href="../../llms-full.txt" />
+  <meta property="og:site_name" content="TripoFisch" />
+  <meta property="og:type" content="article" />
+  <meta property="og:title" content="{esc(vname)} — OpenFOAM 3D CFD Wind Tunnel Results ({len(vrows)} Runs)" />
+  <meta property="og:description" content="{esc(vsub)} · {len(vrows)} full-scale OpenFOAM CFD runs with drag, Cd, CdA, crosswind yaw, and 3D streamers." />
+  <meta property="og:url" content="{esc(v_url)}" />
+  <meta property="og:image" content="{esc(v_og_img)}" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="{esc(vshort)} — Boxfish OpenFOAM CFD Results" />
+  <meta name="twitter:image" content="{esc(v_og_img)}" />
+  <script type="application/ld+json">
+{json.dumps(v_jsonld, indent=2)}
+  </script>
+  {umami_tag}
+  <style>{shared_static_css}</style>
+</head>
+<body>
+  <header>
+    <div class="crumb"><a href="https://tripofisch.com/">TripoFisch</a> › <a href="https://tripofisch.com/boxfish/">Boxfish</a> › <a href="../mega-chart.html">Mega Chart of Doom</a> › {esc(vshort)}</div>
+    <h1>{esc(vname)} — OpenFOAM 3D CFD Wind Tunnel Results</h1>
+    <p class="meta">{esc(vsub)} · Updated {esc(generated_iso)} · Open data under CC BY-NC-SA 4.0.</p>
+    <nav class="links" aria-label="Vehicle navigation">
+      <a class="primary" href="../../#run={esc(hero_rid)}" data-umami-event="boxfish_dossier_open_3d" data-umami-event-vehicle="{esc(vid)}">Open {esc(vshort)} in 3D Wind Tunnel →</a>
+      <a href="../mega-chart.html">← All Vehicles (Mega Chart)</a>
+      <a href="https://tripofisch.com/boxfish/findings/">Engineering Findings Report</a>
+      <a href="../boxfish_cfd_results.csv" download data-umami-event="boxfish_download_csv">Download Full CSV ↓</a>
+    </nav>
+    <div class="kpi-grid">
+      <div class="kpi"><div class="k">Completed CFD Runs</div><div class="v">{len(vrows)}</div><div class="s">Full-scale OpenFOAM ESI v2606</div></div>
+      <div class="kpi"><div class="k">70 mph Calm Cd / CdA</div><div class="v">{f"{s_cd:.4f}" if s_cd is not None else "—"}</div><div class="s">{f"CdA {s_cda:.3f} m²" if s_cda is not None else "See table below"}</div></div>
+      <div class="kpi"><div class="k">70 mph Calm Drag</div><div class="v">{f"{s_fd:,.1f} N" if s_fd is not None else "—"}</div><div class="s">{f"{s_hp:.1f} aero hp at 70 mph" if s_hp is not None else "Multi-speed / yaw dataset"}</div></div>
+      <div class="kpi"><div class="k">Lowest → Highest 70 mph 0°</div><div class="v">{f"{best70['drag_n']:,.0f} → {worst70['drag_n']:,.0f} N" if best70 and worst70 else "—"}</div><div class="s">{esc(best70['run_name'][:52]) if best70 else "Click any row for 3D streamers"}</div></div>
+    </div>
+  </header>
+  <main class="wrap">
+    <table aria-label="{esc(vname)} OpenFOAM CFD Results">
+      <caption>Complete Boxfish OpenFOAM CFD runs for {esc(vname)} ({len(vrows)} runs).</caption>
+      <thead><tr>{th_cells}</tr></thead>
+      <tbody>
+        {"".join(v_tr_lines)}
+      </tbody>
+    </table>
+  </main>
+  <footer style="max-width:1440px;margin:18px auto 0;color:#8b9bb4;font-size:11.5px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px;">
+    <span><a href="https://tripofisch.com/">TripoFisch</a> · <a href="https://tripofisch.com/boxfish/">Boxfish Overview</a> · <a href="../mega-chart.html">Full Mega Chart ({len(rows)} Runs)</a> · <a href="../../llms-full.txt">AI Briefing</a></span>
+    <span>CC BY-NC-SA 4.0 · Cookie-free analytics · <a href="https://tripofisch.com/privacy/">Privacy</a></span>
+  </footer>
+</body>
+</html>
+"""
+        (veh_dir / f"{vid}.html").write_text(v_html, encoding="utf-8")
+
+    # 4. Supercharged Zero-JS Semantic HTML5 Mega Chart (data/mega-chart.html) + Progressive Filter/Sort
+    tr_lines = [_render_tr(row, link_prefix="../") for row in rows]
+    veh_select_opts = "".join(
+        f'<option value="{esc(vid)}">{esc(vehicles.get(vid, {}).get("short_name") or vid)} ({len(rows_by_vid[vid])})</option>'
+        for vid in sorted_vids
+    )
+    faq_html = "".join(
+        f"<details><summary>{esc(q)}</summary><p>{esc(a)}</p></details>"
+        for q, a in faq_items
+    )
+    mega_jsonld_obj = {
+        "@context": "https://schema.org",
+        "@graph": [
+            dataset_node,
+            {
+                "@type": "BreadcrumbList",
+                "itemListElement": [
+                    {"@type": "ListItem", "position": 1, "name": "TripoFisch", "item": "https://tripofisch.com/"},
+                    {"@type": "ListItem", "position": 2, "name": "Boxfish", "item": "https://tripofisch.com/boxfish/"},
+                    {"@type": "ListItem", "position": 3, "name": "Mega Chart of Doom", "item": f"{base_url}/data/mega-chart.html"},
+                ],
+            },
+            faq_node,
+        ],
+    }
+    mega_jsonld_tag = f'<script type="application/ld+json">\n{json.dumps(mega_jsonld_obj, indent=2)}\n</script>'
 
     mega_html = f"""<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Boxfish Mega Chart of Doom — Complete OpenFOAM Truck CFD Results Table ({len(rows)} Runs) · TripoFisch</title>
-  <meta name="description" content="Complete crawlable OpenFOAM 3D CFD wind tunnel aerodynamics table ({len(rows)} runs) for {', '.join(veh_names)} covering drag force, Cd, CdA, estimated highway MPG, crosswind yaw, lift, side force, mesh cell count, and wind noise." />
+  <title>Boxfish Mega Chart of Doom — Complete OpenFOAM Vehicle CFD Database ({len(rows)} Runs) · TripoFisch</title>
+  <meta name="description" content="Complete crawlable &amp; searchable OpenFOAM 3D CFD wind tunnel aerodynamics table ({len(rows)} runs across {len(sorted_vids)} vehicles &amp; experiments): pickups, SUVs, 18-wheelers, 3-truck platooning, highway drafting, passing semis, 300 mph streamliners, drag Cd/CdA, highway MPG, crosswinds &amp; wind noise." />
+  <meta name="author" content="TripoFisch" />
   <meta name="theme-color" content="#0b0f17" />
   <meta name="robots" content="index,follow,max-image-preview:large,max-snippet:-1,max-video-preview:-1" />
   <link rel="canonical" href="{base_url}/data/mega-chart.html" />
+  <link rel="sitemap" type="application/xml" title="Boxfish CFD Sitemap" href="../sitemap.xml" />
   <link rel="alternate" type="text/csv" title="Boxfish Full CFD Dataset (CSV)" href="./boxfish_cfd_results.csv" />
   <link rel="alternate" type="application/json" title="Boxfish CFD Index (JSON)" href="./index.json" />
   <link rel="alternate" type="text/markdown" title="Boxfish AI &amp; LLM Dataset Index" href="../llms.txt" />
+  <link rel="alternate" type="text/markdown" title="Boxfish AI &amp; LLM Full Briefing" href="../llms-full.txt" />
   <meta property="og:site_name" content="TripoFisch" />
   <meta property="og:type" content="website" />
-  <meta property="og:title" content="Boxfish Mega Chart of Doom — Complete OpenFOAM Truck CFD Results ({len(rows)} Runs)" />
-  <meta property="og:description" content="Full-scale OpenFOAM CFD wind tunnel table ({len(rows)} runs) covering drag, highway MPG, Cd, CdA, crosswind yaw, and wind noise for {', '.join(veh_names)}." />
+  <meta property="og:title" content="Boxfish Mega Chart of Doom — {len(rows)} Full-Scale OpenFOAM 3D CFD Runs" />
+  <meta property="og:description" content="Open full-scale OpenFOAM CFD wind tunnel table ({len(rows)} runs across {len(sorted_vids)} vehicles): pickups, 18-wheelers, 3-truck platooning, highway drafting, passing semis, roof racks, tonneaus &amp; 300 mph streamliners." />
   <meta property="og:url" content="{base_url}/data/mega-chart.html" />
-  <meta property="og:image" content="https://tripofisch.com/boxfish/app/assets/boxfish-icon.png" />
-  {jsonld_tag}
-  <script defer src="/u/script.js" data-website-id="e683271e-79c6-4a90-a35f-d687b6d03cec" data-host-url="/u" data-do-not-track="true"></script>
-  <style>
-    body{{margin:0;padding:20px;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:#0b0f17;color:#e6edf7;font-size:13px;line-height:1.45;}}
-    a{{color:#38bdf8;}}
-    header{{max-width:1400px;margin:0 auto 16px;}}
-    h1{{margin:0 0 6px;font-size:22px;color:#f8fafc;}}
-    .meta{{color:#94a3b8;margin:0 0 12px;}}
-    .links{{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:14px;}}
-    .links a{{background:#131926;border:1px solid #263148;padding:6px 11px;border-radius:7px;text-decoration:none;font-weight:600;}}
-    .wrap{{overflow:auto;border:1px solid #263148;border-radius:8px;background:#0f1522;}}
-    table{{border-collapse:collapse;width:max-content;min-width:100%;font-size:12px;}}
-    th,td{{padding:6px 9px;border-bottom:1px solid #1e293b;border-right:1px solid #1a2233;text-align:left;white-space:nowrap;}}
-    thead th{{position:sticky;top:0;background:#141c2d;color:#cbd5e1;font-weight:700;}}
-    tbody tr:nth-child(even){{background:rgba(19,25,38,0.55);}}
-    td.abs{{color:#475569;text-align:center;}}
-    td.na{{color:#64748b;font-style:italic;}}
-  </style>
+  <meta property="og:image" content="https://tripofisch.com/assets/boxfish-ridgeline-streamers.jpg" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Boxfish Mega Chart of Doom — {len(rows)} OpenFOAM CFD Runs" />
+  <meta name="twitter:image" content="https://tripofisch.com/assets/boxfish-ridgeline-streamers.jpg" />
+  {mega_jsonld_tag}
+  {umami_tag}
+  <style>{shared_static_css}</style>
 </head>
 <body>
   <header>
-    <h1>Boxfish Mega Chart of Doom — Complete OpenFOAM CFD Results ({len(rows)} Runs)</h1>
-    <p class="meta">Updated {esc(generated_iso)} · Full-scale OpenFOAM ESI v2606 wind tunnel simulations for {esc(', '.join(veh_names))}. This static semantic HTML table requires zero JavaScript for fast indexing, research, and AI analysis.</p>
+    <div class="crumb"><a href="https://tripofisch.com/">TripoFisch</a> › <a href="https://tripofisch.com/boxfish/">Boxfish</a> › Mega Chart of Doom</div>
+    <h1>Boxfish Mega Chart of Doom — Complete OpenFOAM CFD Database ({len(rows)} Runs)</h1>
+    <p class="meta">Updated {esc(generated_iso)} · {len(rows)} full-scale OpenFOAM ESI v2606 3D wind-tunnel simulations across {len(sorted_vids)} vehicles &amp; multi-vehicle experiments (pickups, SUVs, classics, Class 8 18-wheelers, 3-truck platooning, highway drafting, passing semis, and 300 mph streamliners). Pure semantic HTML5 for instant indexing, search, and AI analysis · Licensed CC BY-NC-SA 4.0.</p>
     <nav class="links" aria-label="Dataset links">
-      <a href="../#megachart">← Open Interactive Sortable Mega Chart</a>
-      <a href="https://tripofisch.com/boxfish/findings/">15-Vehicle Findings Report →</a>
-      <a href="../">Interactive 3D Wind Tunnel &amp; Configurator</a>
-      <a href="./boxfish_cfd_results.csv" download>Download Full CSV ↓</a>
-      <a href="./index.json">Structured JSON Index</a>
-      <a href="../llms.txt">llms.txt Guide</a>
+      <a class="primary" href="../#megachart" data-umami-event="boxfish_static_to_app_megachart">Open Interactive 3D &amp; Mega Chart App →</a>
+      <a href="https://tripofisch.com/boxfish/findings/" data-umami-event="boxfish_open_findings">Engineering Findings Report</a>
+      <a href="../">3D Wind Tunnel &amp; Configurator</a>
+      <a href="./boxfish_cfd_results.csv" download data-umami-event="boxfish_download_csv">Download Full CSV ↓</a>
+      <a href="./index.json" data-umami-event="boxfish_open_json">JSON Index</a>
+      <a href="../llms.txt" data-umami-event="boxfish_open_llms">llms.txt</a>
+      <a href="../llms-full.txt" data-umami-event="boxfish_open_llms_full">llms-full.txt</a>
+      <a href="../sitemap.xml">sitemap.xml</a>
     </nav>
   </header>
+
+  <section aria-label="Browse by Vehicle or Experiment">
+    <h2>Per-Vehicle &amp; Multi-Vehicle Wind Tunnel Dossiers ({len(sorted_vids)})</h2>
+    <div class="veh-grid">
+      {"".join(veh_dir_cards)}
+    </div>
+  </section>
+
+  <div class="filter-bar" aria-label="Filter and search results table">
+    <input type="search" id="mc-search" placeholder="Search vehicle, mod, drafting, platoon, 200 mph, crosswind..." style="min-width:290px;flex:1;" aria-label="Search CFD table" />
+    <select id="mc-veh" aria-label="Filter by vehicle">
+      <option value="">All {len(sorted_vids)} Vehicles &amp; Scenarios ({len(rows)} runs)</option>
+      {veh_select_opts}
+    </select>
+    <select id="mc-tier" aria-label="Filter by mesh tier">
+      <option value="">All Mesh Tiers</option>
+      <option value="ULTIMATE">ULTIMATE (13–17M cells + IDDES Audio)</option>
+      <option value="Detailed 2x">Detailed 2x (4.5–8M cells + Prism)</option>
+      <option value="Quick Aero">Quick Aero (2–4M cells)</option>
+    </select>
+    <span id="mc-count" style="color:#94a3b8;font-size:12px;">Showing {len(rows)} of {len(rows)} runs · Click any column header to sort</span>
+  </div>
+
   <main class="wrap">
-    <table aria-label="Boxfish Complete OpenFOAM CFD Results Table">
+    <table id="mc-table" aria-label="Boxfish Complete OpenFOAM CFD Results Table">
       <caption>Complete Boxfish OpenFOAM 3D CFD aerodynamics results ({len(rows)} completed runs) with mesh tier, solver details, cell counts, speed, yaw angle, mounted accessories, estimated highway MPG, drag, Cd, CdA, lift, side force, and aeroacoustic wind noise.</caption>
       <thead><tr>{th_cells}</tr></thead>
       <tbody>
@@ -986,50 +1327,139 @@ def generate_seo_and_ai_assets(
       </tbody>
     </table>
   </main>
-  <footer style="max-width:1400px;margin:16px auto 0;color:#8b9bb4;font-size:11.5px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px;">
-    <span><a href="https://tripofisch.com/">TripoFisch</a> · <a href="https://tripofisch.com/boxfish/">Boxfish Overview</a> · <a href="https://tripofisch.com/fish/boxfish/">About the Boxfish</a></span>
-    <span>Cookie-free usage analytics · <a href="https://tripofisch.com/privacy/">Privacy</a></span>
+
+  <section class="faq" aria-label="Frequently Asked Aerodynamics Questions" style="margin-top:20px;">
+    <h2 style="margin-top:0;">Key Wind-Tunnel Questions &amp; Findings (OpenFOAM CFD)</h2>
+    {faq_html}
+  </section>
+
+  <footer style="max-width:1440px;margin:16px auto 0;color:#8b9bb4;font-size:11.5px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px;">
+    <span><a href="https://tripofisch.com/">TripoFisch</a> · <a href="https://tripofisch.com/boxfish/">Boxfish Overview</a> · <a href="https://tripofisch.com/boxfish/findings/">Findings</a> · <a href="https://tripofisch.com/fish/boxfish/">About the Boxfish</a></span>
+    <span>CC BY-NC-SA 4.0 · Cookie-free usage analytics · <a href="https://tripofisch.com/privacy/">Privacy</a></span>
   </footer>
+
+  <script>
+  (function(){{
+    const tbl = document.getElementById('mc-table');
+    if (!tbl) return;
+    const tbody = tbl.tBodies[0];
+    const allRows = Array.from(tbody.rows);
+    const qEl = document.getElementById('mc-search');
+    const vEl = document.getElementById('mc-veh');
+    const tEl = document.getElementById('mc-tier');
+    const cEl = document.getElementById('mc-count');
+    function applyFilter(){{
+      const q = (qEl.value || '').trim().toLowerCase();
+      const v = vEl.value || '';
+      const t = tEl.value || '';
+      let vis = 0;
+      for (const tr of allRows){{
+        const ok = (!v || tr.dataset.vid === v) && (!t || tr.dataset.tier === t) && (!q || tr.textContent.toLowerCase().includes(q));
+        tr.style.display = ok ? '' : 'none';
+        if (ok) vis++;
+      }}
+      cEl.textContent = 'Showing ' + vis + ' of ' + allRows.length + ' runs · Click any column header to sort';
+    }}
+    qEl.addEventListener('input', applyFilter);
+    vEl.addEventListener('change', applyFilter);
+    tEl.addEventListener('change', applyFilter);
+    let sortCol = -1, sortAsc = true;
+    Array.from(tbl.tHead.rows[0].cells).forEach((th, idx) => {{
+      th.addEventListener('click', () => {{
+        if (sortCol === idx) sortAsc = !sortAsc; else {{ sortCol = idx; sortAsc = true; }}
+        const sorted = allRows.slice().sort((a, b) => {{
+          const ta = a.cells[idx].textContent.trim();
+          const tb = b.cells[idx].textContent.trim();
+          const na = parseFloat(ta.replace(/,/g, '')), nb = parseFloat(tb.replace(/,/g, ''));
+          if (!Number.isNaN(na) && !Number.isNaN(nb)) return sortAsc ? na - nb : nb - na;
+          return sortAsc ? ta.localeCompare(tb) : tb.localeCompare(ta);
+        }});
+        const frag = document.createDocumentFragment();
+        sorted.forEach(r => frag.appendChild(r));
+        tbody.appendChild(frag);
+      }});
+    }});
+  }})();
+  </script>
 </body>
 </html>
 """
     (data_dir / "mega-chart.html").write_text(mega_html, encoding="utf-8")
 
-    # 4. llms.txt (AI / LLM discovery guide at /boxfish/app/llms.txt)
-    by_veh: dict[str, int] = {}
-    for row in rows:
-        by_veh[row["vehicle"]] = by_veh.get(row["vehicle"], 0) + 1
-    veh_summary = "\n".join(f"- **{v}**: {cnt} completed OpenFOAM CFD runs" for v, cnt in sorted(by_veh.items()))
-    llms_txt = f"""# Boxfish — OpenFOAM 3D Truck Wind Tunnel & CFD Aerodynamics Database
+    # 5. Boxfish XML Sitemap (/boxfish/app/sitemap.xml)
+    lastmod_day = generated_iso[:10]
+    sm_entries = "\n".join(
+        f"  <url>\n    <loc>{esc(u)}</loc>\n    <lastmod>{lastmod_day}</lastmod>\n    <changefreq>{freq}</changefreq>\n    <priority>{prio}</priority>\n  </url>"
+        for u, prio, freq in sitemap_urls
+    )
+    sitemap_xml = f"""<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+{sm_entries}
+</urlset>
+"""
+    (out_dir / "sitemap.xml").write_text(sitemap_xml, encoding="utf-8")
 
-> Boxfish (*Ostracion cubicus*) by TripoFisch is an open, full-scale 3D OpenFOAM ESI v2606 computational fluid dynamics (CFD) aerodynamics, crosswind stability, and aeroacoustics database for pickup trucks and aftermarket overland accessories.
+    # 6. llms.txt (AI / LLM index at /boxfish/app/llms.txt) + llms-full.txt (Full Citation Briefing)
+    veh_links_md = "\n".join(
+        f"- **[{vehicles.get(vid, {}).get('short_name') or vid}]({base_url}/data/vehicles/{vid}.html)**: {len(rows_by_vid[vid])} completed OpenFOAM CFD runs"
+        for vid in sorted_vids
+    )
+    llms_txt = f"""# Boxfish — OpenFOAM 3D Vehicle Wind Tunnel & CFD Aerodynamics Database
 
-- **Interactive Explorer:** {base_url}/
-- **15-Vehicle Engineering Findings Report ("What We Learned"):** https://tripofisch.com/boxfish/findings/
-- **Interactive Mega Chart of Doom:** {base_url}/#megachart
-- **Complete Static HTML Table (Zero-JS, Full Data):** {base_url}/data/mega-chart.html
+> Boxfish (*Ostracion cubicus*) by TripoFisch is an open, full-scale 3D OpenFOAM ESI v2606 computational fluid dynamics (CFD) aerodynamics, crosswind stability, platooning, drafting, passing, and aeroacoustics database covering {len(rows)} completed runs across {len(sorted_vids)} vehicles & multi-vehicle experiments. Licensed CC BY-NC-SA 4.0.
+
+- **Interactive 3D Wind Tunnel Explorer:** {base_url}/
+- **Engineering Findings Report ("What We Learned"):** https://tripofisch.com/boxfish/findings/
+- **Interactive Sortable Mega Chart of Doom:** {base_url}/#megachart
+- **Complete Zero-JS Static HTML Table & Vehicle Directory:** {base_url}/data/mega-chart.html
+- **Full AI Citation & Leaderboard Briefing (Markdown):** {base_url}/llms-full.txt
 - **Full Machine-Readable CSV Dataset:** {base_url}/data/boxfish_cfd_results.csv
 - **Structured JSON Index:** {base_url}/data/index.json
-- **Per-Run Detailed JSON (part breakdown, slices, acoustics):** `{base_url}/data/runs/<run_id>/detail.json`
+- **XML Sitemap (all {len(sitemap_urls)} pages):** {base_url}/sitemap.xml
+- **Per-Run Detailed JSON (isolated part forces, slices, acoustics):** `{base_url}/data/runs/<run_id>/detail.json`
 - **Last Updated:** {generated_iso}
 - **Total Completed Runs:** {len(rows)}
 
-## Vehicles Covered
-{veh_summary}
+## Vehicles & Experiments Covered ({len(sorted_vids)} Dedicated Static Dossier Pages)
+{veh_links_md}
 
 ## Simulation Fidelity Tiers
-- **Quick Aero (~2.0–3.2M cells):** Steady k-ω SST RANS (450 iterations) for rapid single-mod screening.
-- **Detailed 2x (~4.5–6.5M cells):** 2× finer mesh with 3 prism boundary layers (650 iterations) for crosswind yaw sweeps, lifts, tires, and fairing validation.
+- **Quick Aero (~2.0–4.5M cells):** Steady k-ω SST RANS (450 iterations) for rapid screening, speed curves, and multi-vehicle sweeps.
+- **Detailed 2x (~4.5–11.7M cells):** 2× finer mesh with 3 prism boundary layers (650 iterations) for crosswind yaw sweeps, lifts, tires, passing, and drafting validation.
 - **ULTIMATE (~13–17M cells):** Level-4 roof/rack refinement, 3 prism layers, moving road & spinning wheels (`rotatingWallVelocity`), 600-iter RANS + transient IDDES aeroacoustics up to 3.3 kHz with playable virtual microphone WAV recordings.
 
 ## Column & Physics Conventions
 - **Est. Hwy MPG** is computed strictly at 70 mph and ≤45° crosswind yaw against each vehicle's tier-matched 70 mph / 0° stock baseline using published EPA highway reference ratings per vehicle.
 - **Yaw Angle:** 0° = calm headwind; +Yaw = wind hitting passenger side; −Yaw = wind hitting driver side; ±90° = broadside; 180° = tailwind.
-- **Absent accessories** are marked `—`; uncomputed or inapplicable metrics explicitly state `Not run`, `Base not run`, or `N/A (<speed/yaw>)`.
-- **Deep links:** Any specific run can be opened directly at `{base_url}/#run=<run_id>`.
+- **Multi-Vehicle Force Isolation:** Every Highway Drafting, 3-Truck Platoon, and Passing 18-Wheeler run isolates per-vehicle Drag, Lift, and Side Force in `detail.json` (`part_breakdown`).
+- **Deep links:** Any specific run opens directly in 3D at `{base_url}/#run=<run_id>`.
 """
     (out_dir / "llms.txt").write_text(llms_txt, encoding="utf-8")
-    print(f"  Generated SEO/AI assets: boxfish_cfd_results.csv, mega-chart.html ({len(rows)} rows), llms.txt, and Dataset JSON-LD")
+
+    faq_md = "\n\n".join(f"### {q}\n{a}" for q, a in faq_items)
+    llms_full_txt = f"""# Boxfish — Complete OpenFOAM 3D CFD Aerodynamics Briefing & Leaderboard
+
+> Full citation-ready summary of all {len(rows)} completed full-scale OpenFOAM ESI v2606 wind-tunnel simulations across {len(sorted_vids)} vehicles & multi-vehicle experiments by TripoFisch (`https://tripofisch.com/boxfish/`). Open Data License: CC BY-NC-SA 4.0. Updated {generated_iso}.
+
+## Fleet & Experiment Stock Leaderboard (70 mph / 0° Calm)
+
+| Vehicle / Experiment | Runs | Stock Cd | Stock CdA | 70 mph Drag | Aero Power |
+| :--- | ---: | ---: | ---: | ---: | ---: |
+{chr(10).join(veh_leaderboard_md)}
+
+## Headline Quantitative Findings (Citable)
+
+{faq_md}
+
+## Machine-Readable Endpoints
+- Full CSV ({len(rows)} rows): {base_url}/data/boxfish_cfd_results.csv
+- Full Zero-JS HTML Table: {base_url}/data/mega-chart.html
+- JSON Manifest: {base_url}/data/index.json
+- XML Sitemap: {base_url}/sitemap.xml
+- Interactive 3D Explorer: {base_url}/
+"""
+    (out_dir / "llms-full.txt").write_text(llms_full_txt, encoding="utf-8")
+    print(f"  Generated SEO/AI assets: boxfish_cfd_results.csv, mega-chart.html ({len(rows)} rows), {len(sorted_vids)} vehicle dossiers, sitemap.xml ({len(sitemap_urls)} URLs), llms.txt, llms-full.txt, and Dataset/FAQ JSON-LD")
 
 
 if __name__ == "__main__":
