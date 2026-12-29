@@ -44,7 +44,75 @@ def compute_9_slice_planes(meta: dict[str, Any]) -> dict[str, dict[str, Any]]:
     W = float(bmax[1] - bmin[1])
     z_top = float(bmax[2])
     H = max(0.5, z_top - max(0.0, float(bmin[2])))
+    is_passing = (W > 4.2)
     use_scaled = (L > 7.2) or (W > 2.40) or (H > 2.45) or (H < 1.32)
+
+    if is_passing:
+        # Multi-Vehicle Passing Scenario (Semi @ Y~0, Passing Vehicle @ Y~+3.65m):
+        # Heavy focus on VERTICAL slices (4 transverse highway cross-sections + 3 longitudinal lane-gap vertical cuts) + 2 key horizontal plan slices!
+        y_semi = 0.0
+        y_gap = round(0.5 * (float(bmin[1]) + float(bmax[1])), 3)  # ~+1.8-2.0m right in the Venturi lane gap!
+        y_car = round(float(bmax[1]) - min(1.25, 0.22 * W), 3)
+        x_nose = round(float(bmin[0]) + 1.2, 3)
+        x_cgap = round(float(bmin[0]) + 4.8, 3)
+        x_mid = round(float(bmin[0]) + 0.50 * L, 3)
+        x_wake = round(float(bmax[0]) + 0.8, 3)
+        return {
+            "z3_doors": {
+                "group": "horizontal", "order": 1,
+                "label": "Z1: Passing-Car Height Plan View — Bow Wave & Venturi Gap (Z=0.90m)",
+                "short": "Plan: Car Bow Wave", "axis": 2, "val": 0.90,
+                "point": [cx, cy, 0.90], "normal": [0, 0, 1],
+            },
+            "z2_windows": {
+                "group": "horizontal", "order": 2,
+                "label": "Z2: Mid-Trailer & High-Roof Plan View (Z=2.20m)",
+                "short": "Plan: Mid-Trailer", "axis": 2, "val": 2.20,
+                "point": [cx, cy, 2.20], "normal": [0, 0, 1],
+            },
+            "y1_semi_center": {
+                "group": "vertical", "order": 1,
+                "label": "Y1: Semi-Truck Centerline (Y=0.00m)",
+                "short": "Semi Centerline", "axis": 1, "val": y_semi,
+                "point": [cx, y_semi, cz], "normal": [0, 1, 0],
+            },
+            "y2_lane_gap": {
+                "group": "vertical", "order": 2,
+                "label": f"Y2: Lane-Gap Venturi Channel Between Vehicles (Y=+{y_gap:.2f}m)",
+                "short": "Lane-Gap Channel", "axis": 1, "val": y_gap,
+                "point": [cx, y_gap, cz], "normal": [0, 1, 0],
+            },
+            "y3_car_center": {
+                "group": "vertical", "order": 3,
+                "label": f"Y3: Passing Vehicle Centerline (Y=+{y_car:.2f}m)",
+                "short": "Passing Vehicle CL", "axis": 1, "val": y_car,
+                "point": [cx, y_car, cz], "normal": [0, 1, 0],
+            },
+            "x1_bow_wave": {
+                "group": "vertical", "order": 4,
+                "label": f"X1 (Cross-Section): Semi Cab Bow-Wave Plane (X={x_nose:.1f}m)",
+                "short": "Cross: Cab Bow Wave", "axis": 0, "val": x_nose,
+                "point": [x_nose, cy, cz], "normal": [1, 0, 0],
+            },
+            "x2_cab_gap": {
+                "group": "vertical", "order": 5,
+                "label": f"X2 (Cross-Section): Semi Cab-to-Trailer Gap Jet (X={x_cgap:.1f}m)",
+                "short": "Cross: Cab-Trailer Gap", "axis": 0, "val": x_cgap,
+                "point": [x_cgap, cy, cz], "normal": [1, 0, 0],
+            },
+            "x3_mid_squeeze": {
+                "group": "vertical", "order": 6,
+                "label": f"X3 (Cross-Section): Mid-Trailer Venturi Squeeze (X={x_mid:.1f}m)",
+                "short": "Cross: Mid Venturi", "axis": 0, "val": x_mid,
+                "point": [x_mid, cy, cz], "normal": [1, 0, 0],
+            },
+            "x4_rear_wake": {
+                "group": "vertical", "order": 7,
+                "label": f"X4 (Cross-Section): Rear Trailer Wake Vortices (X={x_wake:.1f}m)",
+                "short": "Cross: Trailer Wake", "axis": 0, "val": x_wake,
+                "point": [x_wake, cy, cz], "normal": [1, 0, 0],
+            },
+        }
 
     if use_scaled:
         z_roof = round(max(0.35, z_top - min(0.28, 0.08 * H)), 3)
@@ -170,6 +238,34 @@ def compute_smoke_rakes(meta: dict[str, Any]) -> dict[str, dict[str, Any]]:
     z_top = float(bmax[2])
     H = max(0.5, z_top - max(0.0, float(bmin[2])))
     use_scaled = (L > 7.2) or (W > 2.40) or (H > 2.45) or (H < 1.32) or (L < 3.6)
+
+    if W > 4.2:
+        # Multi-Vehicle Passing Scenario: DENSE VERTICAL STREAMER CURTAINS across semi edge, lane gap & passing car!
+        x_lead = round(float(bmin[0]) - 2.4, 3)
+        x_mid = round(float(bmin[0]) + 0.45 * L, 3)
+        x_wake = round(float(bmax[0]) + 0.25, 3)
+        y_semi_edge = 1.35
+        y_gap_lo = 1.75
+        y_gap_hi = 2.25
+        y_car_in = round(float(bmax[1]) - min(2.15, 0.36 * W), 3)
+        y_car_cl = round(float(bmax[1]) - min(1.25, 0.22 * W), 3)
+        y_car_out = round(float(bmax[1]) - 0.10, 3)
+        z_hi_semi = round(z_top + 0.45, 3)
+        z_hi_car = round(min(z_top, 2.75), 3)
+        return {
+            "rake_v1_semi_cl": {"label": "V1: Semi Centerline Curtain (Y=0.0m)", "start": [x_lead, 0.0, 0.25], "end": [x_lead, 0.0, z_hi_semi], "n_points": 22},
+            "rake_v2_semi_pass_edge": {"label": "V2: Semi Passing-Lane Corner (Y=+1.35m)", "start": [x_lead, y_semi_edge, 0.20], "end": [x_lead, y_semi_edge, z_hi_semi], "n_points": 26},
+            "rake_v3_gap_semi_side": {"label": "V3: Lane-Gap Venturi (Semi Side, Y=+1.75m)", "start": [x_lead, y_gap_lo, 0.18], "end": [x_lead, y_gap_lo, z_hi_semi], "n_points": 26},
+            "rake_v4_gap_car_side": {"label": "V4: Lane-Gap Venturi (Car Side, Y=+2.25m)", "start": [x_lead, y_gap_hi, 0.18], "end": [x_lead, y_gap_hi, z_hi_car], "n_points": 24},
+            "rake_v5_car_right": {"label": f"V5: Passing Car Truck-Side Door (Y=+{y_car_in:.2f}m)", "start": [x_lead, y_car_in, 0.15], "end": [x_lead, y_car_in, z_hi_car], "n_points": 24},
+            "rake_v6_car_cl": {"label": f"V6: Passing Car Centerline (Y=+{y_car_cl:.2f}m)", "start": [x_lead, y_car_cl, 0.15], "end": [x_lead, y_car_cl, z_hi_car], "n_points": 24},
+            "rake_v7_car_outer": {"label": f"V7: Passing Car Outer Edge (Y=+{y_car_out:.2f}m)", "start": [x_lead, y_car_out, 0.15], "end": [x_lead, y_car_out, z_hi_car], "n_points": 20},
+            "rake_v8_mid_gap_curtain": {"label": "V8: Mid-Rig Venturi Gap Vertical Curtain", "start": [x_mid, 1.95, 0.20], "end": [x_mid, 1.95, z_hi_semi], "n_points": 24, "direction": "both"},
+            "rake_v9_rear_gap_wake": {"label": "V9: Rear Trailer-Corner Vertical Wake Curtain", "start": [x_wake, 1.45, 0.25], "end": [x_wake, 1.45, z_hi_semi], "n_points": 24, "direction": "both"},
+            "rake_h1_car_bow": {"label": "H1: Car-Height Horizontal Bow Wave (Z=0.85m)", "start": [x_lead, -1.2, 0.85], "end": [x_lead, round(float(bmax[1]) + 0.4, 3), 0.85], "n_points": 26},
+            "rake_h2_mid_trailer": {"label": "H2: Mid-Trailer Horizontal Shear (Z=2.10m)", "start": [x_lead, -1.2, 2.10], "end": [x_lead, round(float(bmax[1]) + 0.4, 3), 2.10], "n_points": 22},
+            "rake_h4_bed": {"label": "H3: Rear Trailer Wake Vortex (Z=2.0m)", "start": [x_wake, -1.3, 2.0], "end": [x_wake, round(float(bmax[1]), 3), 2.0], "n_points": 22, "direction": "both"},
+        }
 
     if not use_scaled:
         return {
@@ -585,9 +681,20 @@ functions
                 continue
             m_tri = m.triangulate()
             is_horiz = sinfo["group"] == "horizontal"
-            axis_h, axis_v = (0, 1) if is_horiz else (0, 2)
-            xlim, ylim = (xlim_top, ylim_top) if is_horiz else (xlim_side, ylim_side)
-            xlabel, ylabel = ("X [m]", "Y [m]") if is_horiz else ("X [m]", "Z [m]")
+            is_cross = int(sinfo.get("axis", 1)) == 0
+            if is_horiz:
+                axis_h, axis_v = 0, 1
+                xlim, ylim = xlim_top, ylim_top
+                xlabel, ylabel = "X [m]", "Y [m]"
+            elif is_cross:
+                axis_h, axis_v = 1, 2
+                xlim = (round(float(bmin[1]) - 2.2, 2), round(float(bmax[1]) + 2.2, 2))
+                ylim = (0.0, round(float(bmax[2]) + 2.0, 2))
+                xlabel, ylabel = "Y [m] (Semi Right ← Lane Gap → Passing Left)", "Z [m]"
+            else:
+                axis_h, axis_v = 0, 2
+                xlim, ylim = xlim_side, ylim_side
+                xlabel, ylabel = "X [m]", "Z [m]"
             files_map: dict[str, str] = {}
 
             # Pre-slice white silhouette ONCE per plane and reuse across Velocity, Cp & Noise

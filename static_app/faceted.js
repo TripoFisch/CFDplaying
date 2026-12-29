@@ -1,8 +1,27 @@
 // Shared Faceted Build Configurator & Canonical Naming Engine
 // Used by both live TruckCFD Studio (web/app.js) and the Tripofisch.com Static Explorer.
 
+export const VEHICLE_TYPE_GROUPS = [
+  { id: 'pickup', label: 'Pickup Trucks', icon: '🛻' },
+  { id: 'suv_wagon', label: 'SUVs & Wagons', icon: '🚙' },
+  { id: 'car_track', label: 'Cars, Roadsters & Land Speed', icon: '🏎' },
+  { id: 'semi', label: 'Class 8 Semi-Trucks (18-Wheelers)', icon: '🚛' },
+  { id: 'passing', label: 'Passing & Multi-Vehicle Scenarios', icon: '⚡' },
+];
+
+export function classifyVehicleType(vid = '', vspec = null) {
+  if (vspec?.vehicle_type) return vspec.vehicle_type;
+  const s = String(vid || '').toLowerCase();
+  if (s.startsWith('passing_') || s.startsWith('pass_')) return 'passing';
+  if (/^(kenworth_|freightliner_|fl_|kwk)/.test(s)) return 'semi';
+  if (/^(civic_|elcamino_|caterham_|superfastmatt_|sfm_)/.test(s)) return 'car_track';
+  if (/^(wrangler_|forester_|bronco_|cherokee_|plymouth_)/.test(s)) return 'suv_wagon';
+  return 'pickup';
+}
+
 export const FACET_GROUPS = [
   { id: 'vehicle', label: 'Vehicle', icon: '🚗', exclusive: true },
+  { id: 'passing_pos', label: 'Passing Position', icon: '🏁', exclusive: true },
   { id: 'stance', label: 'Stance (Lift & Tires)', icon: '🛞', exclusive: true },
   { id: 'covers', label: 'Bed Covers, Campers & Trailers', icon: '🏕', exclusive: false },
   { id: 'bed_racks', label: 'Bed Racks', icon: '🧱', exclusive: false },
@@ -216,16 +235,19 @@ export function shortPartName(name = '') {
 
 export function classifyPartFacet(part) {
   const n = (part?.name || '').toLowerCase();
-  if (/53-ft|semi-trailer|dry van|flatbed trailer|tanker trailer|tonneau|camper|fiberglass|wildtop|milesrunner|flated|gaia|softopper|toolbox|bed extender/.test(n)) {
+  if (/^pos\s*\d|passing\s*pos|rear trailer wake|mid-trailer.*suction|cab.*bow[- ]?wave|trailer-to-trailer|cab-to-cab/.test(n)) {
+    return 'passing_pos';
+  }
+  if (/53-ft|semi-trailer|dry van|flatbed trailer|tanker trailer|tonneau|camper|fiberglass|wildtop|milesrunner|flated|gaia|softopper|toolbox|bed extender|soft-top/.test(n)) {
     return 'covers';
   }
-  if (/trukd|vantech|slimline|over-bed/.test(n)) {
+  if (/trukd|vantech|slimline|over-bed|ladder rack/.test(n)) {
     return 'bed_racks';
   }
-  if (/cleaver|roof rails|crossbar|plateau|wingbar|locknload|trailhunter.*roof|roof rack/.test(n)) {
+  if (/cleaver|roof rails|crossbar|plateau|wingbar|locknload|trailhunter.*roof|roof rack|led light bar|moonvisor|fulton.*sun visor|roof.*deflector/.test(n)) {
     return 'roof_racks';
   }
-  if (/rtt|grandtour|motion 3|cargo box|roof basket|awning|gazelle|water tank|tent/.test(n)) {
+  if (/rtt|grandtour|motion 3|cargo box|roof basket|awning|gazelle|water tank|tent|kayak|luggage basket/.test(n)) {
     return 'cargo_tents';
   }
   return 'exterior_hitch';
@@ -237,6 +259,8 @@ const KNOWN_BASE_PART_IDS = new Set([
   'f350_1987', 'cherokee1984', 'elcamino1974', 'plymouth1958', 'plymouth1950',
   'caterham2008', 'kwk100_1986', 'fl_fla_1990', 'fl_century_2004', 'fl_coronado_2012', 'fl_cascadia_2016',
   'sfm_sf1_2025',
+  'pass_rl_fla_base', 'pass_rl_cen_base', 'pass_civ_fla_base',
+  'pass_cat_fla_base', 'pass_f350rv_fla_base', 'pass_fla_cen_base',
 ]);
 
 export function getRunModPartIds(run, partsById) {
@@ -447,6 +471,7 @@ function shortVehicleTag(vid, vspec = null) {
       kind: 'part',
       group: grp,
       vehicleId: pVid,
+      vehicleType: classifyVehicleType(pVid, vspec),
       vehicleTag: shortTag,
       baseLabel: shortPartName(p.name),
       label: shortPartName(p.name),

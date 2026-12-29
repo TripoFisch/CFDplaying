@@ -53,10 +53,11 @@ class CFDJobRunner:
         if self._started:
             return
         self._started = True
-        # Re-queue in priority + FIFO order (Quick Aero always ahead of 2x); mark interrupted running jobs failed
+        # Re-queue in priority + FIFO order (Quick Aero [0] -> 2x [1] -> Passing [2]); mark interrupted running jobs failed
         for r in reversed(list_runs()):
             if r["status"] == "queued":
-                self.enqueue(r["id"], preset=r.get("preset"))
+                cfg = r.get("config") or {}
+                self.enqueue(r["id"], preset=r.get("preset"), priority=cfg.get("queue_priority"))
             elif r["status"] in ("meshing", "solving", "postprocessing"):
                 update_run(
                     r["id"],
@@ -66,11 +67,14 @@ class CFDJobRunner:
                 )
         self._thread.start()
 
-    def enqueue(self, run_id: str, preset: str | None = None) -> None:
-        if preset is None:
-            r = get_run(run_id)
-            preset = (r or {}).get("preset") or "quick_aero"
-        prio = PRESET_PRIORITY.get(str(preset), 2)
+    def enqueue(self, run_id: str, preset: str | None = None, priority: int | None = None) -> None:
+        if preset is None or priority is None:
+            r = get_run(run_id) or {}
+            if preset is None:
+                preset = r.get("preset") or "quick_aero"
+            if priority is None:
+                priority = (r.get("config") or {}).get("queue_priority")
+        prio = int(priority) if priority is not None else PRESET_PRIORITY.get(str(preset), 2)
         with self._lock:
             self._seq += 1
             seq = self._seq

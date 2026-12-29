@@ -2,6 +2,8 @@ import * as THREE from './vendor/three.module.min.js';
 import { OrbitControls } from './vendor/OrbitControls.js';
 import {
   FACET_GROUPS,
+  VEHICLE_TYPE_GROUPS,
+  classifyVehicleType,
   buildFacetIndex,
   canonicalBuildTitle,
   canonicalRunLabel,
@@ -65,6 +67,7 @@ const state = {
   facetSpeed: 'all',
   facetYaw: 'all',
   facetShowAllMatches: false,
+  facetOpenGroups: new Set(['vehicle:pickup', 'vehicle:semi', 'vehicle:passing']),
   // Mega Chart of Doom (Tab 3)
   mega: {
     vehicle: 'all',
@@ -787,28 +790,119 @@ function renderFacetConfigurator() {
     `;
   }
 
-  // Grouped Column Boxes (🚗 Vehicle FIRST, then Stance + 5 Accessory Categories!)
-  grid.innerHTML = evalState.columns.map(col => `
+  // Helper to render one facet option button
+  const renderOptBtn = (opt) => `
+    <button type="button"
+      class="facet-opt${opt.selected ? ' selected' : ''}${!opt.available ? ' disabled' : ''}"
+      data-facet-kind="${opt.kind}"
+      data-facet-id="${opt.id}"
+      title="${opt.fullName}${opt.available ? ` (${opt.runCount} compatible run${opt.runCount === 1 ? '' : 's'})` : ' — not tested with current selection'}"
+      ${!opt.available ? 'disabled' : ''}>
+      <span>${opt.label}${opt.showVehicleTag ? `<span class="facet-opt-veh-tag">${opt.vehicleTag}</span>` : ''}</span>
+      <span class="facet-opt-cnt">${opt.available ? opt.runCount : '—'}</span>
+    </button>
+  `;
+
+  // Render a column body with collapsible dropdown sub-groups (for Vehicle Type or long multi-vehicle accessory lists!)
+  const renderColBody = (col) => {
+    if (col.id === 'vehicle') {
+      const byType = new Map(VEHICLE_TYPE_GROUPS.map(g => [g.id, []]));
+      for (const opt of col.options) {
+        const vspec = state.vehiclesById.get(opt.id);
+        const vt = classifyVehicleType(opt.id, vspec);
+        if (!byType.has(vt)) byType.set(vt, []);
+        byType.get(vt).push(opt);
+      }
+      return VEHICLE_TYPE_GROUPS.map(vtg => {
+        const items = byType.get(vtg.id) || [];
+        if (!items.length) return '';
+        const availItems = items.filter(o => o.available);
+        const hasSel = items.some(o => o.selected);
+        const gKey = `vehicle:${vtg.id}`;
+        const isOpen = hasSel || state.facetOpenGroups.has(gKey);
+        return `
+          <div class="facet-subgroup${isOpen ? ' is-open' : ''}">
+            <button type="button" class="facet-subhead" data-toggle-group="${gKey}">
+              <span class="facet-subhead-left"><span class="facet-chevron">${isOpen ? '▾' : '▸'}</span> ${vtg.icon} ${vtg.label}</span>
+              <span class="facet-subcnt">${availItems.length}/${items.length}</span>
+            </button>
+            ${isOpen ? `<div class="facet-subbody">${items.map(renderOptBtn).join('')}</div>` : ''}
+          </div>
+        `;
+      }).join('');
+    }
+    // For large multi-vehicle accessory columns when no single vehicle is locked yet, collapse cleanly by Vehicle Type!
+    const useSubgroups = col.id !== 'stance' && col.id !== 'passing_pos' && !state.facetVehicle && col.options.length > 10;
+    if (useSubgroups) {
+      const byType = new Map(VEHICLE_TYPE_GROUPS.map(g => [g.id, []]));
+      for (const opt of col.options) {
+        const vt = opt.vehicleType || classifyVehicleType(opt.vehicleId, state.vehiclesById.get(opt.vehicleId));
+        if (!byType.has(vt)) byType.set(vt, []);
+        byType.get(vt).push(opt);
+      }
+      return VEHICLE_TYPE_GROUPS.map(vtg => {
+        const items = byType.get(vtg.id) || [];
+        if (!items.length) return '';
+        const availItems = items.filter(o => o.available);
+        const hasSel = items.some(o => o.selected);
+        const gKey = `${col.id}:${vtg.id}`;
+        const isOpen = hasSel || state.facetOpenGroups.has(gKey);
+        return `
+          <div class="facet-subgroup${isOpen ? ' is-open' : ''}">
+            <button type="button" class="facet-subhead" data-toggle-group="${gKey}">
+              <span class="facet-subhead-left"><span class="facet-chevron">${isOpen ? '▾' : '▸'}</span> ${vtg.icon} ${vtg.label}</span>
+              <span class="facet-subcnt">${availItems.length}/${items.length}</span>
+            </button>
+            ${isOpen ? `<div class="facet-subbody">${items.map(renderOptBtn).join('')}</div>` : ''}
+          </div>
+        `;
+      }).join('');
+    }
+    // When a specific vehicle is selected, bubble available options cleanly to top and tuck disabled options into a collapsed footer!
+    if (state.facetVehicle && col.id !== 'stance') {
+      const avail = col.options.filter(o => o.available);
+      const dis = col.options.filter(o => !o.available);
+      if (!avail.length && !dis.length) return '<div class="hint" style="padding:6px;">No options</div>';
+      const gKey = `${col.id}:other_disabled`;
+      const showDis = state.facetOpenGroups.has(gKey);
+      return `
+        ${avail.map(renderOptBtn).join('')}
+        ${dis.length ? `
+          <div class="facet-subgroup${showDis ? ' is-open' : ''}" style="margin-top:4px;">
+            <button type="button" class="facet-subhead is-muted" data-toggle-group="${gKey}">
+              <span class="facet-subhead-left"><span class="facet-chevron">${showDis ? '▾' : '▸'}</span> Other / Untested with Selection</span>
+              <span class="facet-subcnt">${dis.length}</span>
+            </button>
+            ${showDis ? `<div class="facet-subbody">${dis.map(renderOptBtn).join('')}</div>` : ''}
+          </div>
+        ` : ''}
+      `;
+    }
+    return col.options.map(renderOptBtn).join('');
+  };
+
+  // Grouped Column Boxes (🚗 Vehicle FIRST with collapsible Vehicle-Type dropdowns, then Passing Position + Stance + 5 Accessory Categories!)
+  const visibleCols = evalState.columns.filter(col => col.id !== 'passing_pos' || col.options.length > 0);
+  grid.innerHTML = visibleCols.map(col => `
     <div class="facet-col">
       <div class="facet-col-head">
         <span class="facet-col-title">${col.icon} ${col.label}</span>
         <span class="facet-col-count">${col.availCount}/${col.options.length}</span>
       </div>
       <div class="facet-col-list">
-        ${col.options.map(opt => `
-          <button type="button"
-            class="facet-opt${opt.selected ? ' selected' : ''}${!opt.available ? ' disabled' : ''}"
-            data-facet-kind="${opt.kind}"
-            data-facet-id="${opt.id}"
-            title="${opt.fullName}${opt.available ? ` (${opt.runCount} compatible run${opt.runCount === 1 ? '' : 's'})` : ' — not tested with current selection'}"
-            ${!opt.available ? 'disabled' : ''}>
-            <span>${opt.label}${opt.showVehicleTag ? `<span class="facet-opt-veh-tag">${opt.vehicleTag}</span>` : ''}</span>
-            <span class="facet-opt-cnt">${opt.available ? opt.runCount : '—'}</span>
-          </button>
-        `).join('')}
+        ${renderColBody(col)}
       </div>
     </div>
   `).join('');
+
+  grid.querySelectorAll('[data-toggle-group]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const gKey = btn.dataset.toggleGroup;
+      if (state.facetOpenGroups.has(gKey)) state.facetOpenGroups.delete(gKey);
+      else state.facetOpenGroups.add(gKey);
+      renderFacetConfigurator();
+    });
+  });
 
   grid.querySelectorAll('.facet-opt:not(:disabled)').forEach(btn => {
     btn.addEventListener('click', () => {

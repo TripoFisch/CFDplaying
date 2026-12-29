@@ -664,6 +664,91 @@ VEHICLE_SPECS: dict[str, dict[str, Any]] = {
         "stock_tire_label": "Stock 19.7\" Bonneville Tires",
         "source_credit": "https://www.instagram.com/p/DPUe5M3Eivd/",
     },
+    # --- Multi-Vehicle Highway Passing Scenarios (Vehicle Type: Passing) ---
+    "passing_rl_fla": {
+        "id": "passing_rl_fla", "vehicle_type": "passing",
+        "base_part_id": "pass_rl_fla_base",
+        "name": "2020 Ridgeline (TrueAsBuilt) Passing 1990 FLA 18-Wheeler",
+        "short_name": "Ridgeline Passing 1990 FLA Semi",
+        "subtitle": "Passing Study · Loaded 10-Mod Ridgeline in Left Lane vs Worst Flat-Front Cabover Semi",
+        "curb_weight_lbs": 31500.0, "gvwr_lbs": 80000.0, "front_gawr_lbs": 12000.0, "rear_gawr_lbs": 34000.0,
+        "roof_dynamic_limit_lbs": 0.0, "front_weight_frac": 0.50, "stock_cg_height_m": 1.65,
+        "x_front_axle_m": 0.85, "x_rear_axle_m": 18.8, "stock_track_m": 2.08, "unsprung_wheels_lbs": 3200.0,
+        "roll_stiffness_nm_rad": 260000.0, "roll_center_z_m": 0.55, "tire_sidewall_factor": 0.93, "max_susp_roll_deg": 12.0,
+        "base_side_area_m2": 58.0, "base_side_cp_x_m": 10.5, "base_side_cp_z_m": 2.35, "base_ref_area_m2": 13.8,
+        "ref_mpg": 6.0, "stock_tire_label": "Interstate Passing Lanes",
+        "source_credit": "Boxfish Multi-Vehicle Passing Aero Lab",
+    },
+    "passing_rl_cen": {
+        "id": "passing_rl_cen", "vehicle_type": "passing",
+        "base_part_id": "pass_rl_cen_base",
+        "name": "2020 Ridgeline (TrueAsBuilt) Passing 2004 Century 18-Wheeler",
+        "short_name": "Ridgeline Passing 2004 Century Semi",
+        "subtitle": "Passing Study · Loaded 10-Mod Ridgeline in Left Lane vs Best Aero Semi-Truck",
+        "curb_weight_lbs": 32600.0, "gvwr_lbs": 80000.0, "front_gawr_lbs": 12000.0, "rear_gawr_lbs": 34000.0,
+        "roof_dynamic_limit_lbs": 0.0, "front_weight_frac": 0.50, "stock_cg_height_m": 1.65,
+        "x_front_axle_m": 1.40, "x_rear_axle_m": 19.6, "stock_track_m": 2.08, "unsprung_wheels_lbs": 3200.0,
+        "roll_stiffness_nm_rad": 260000.0, "roll_center_z_m": 0.55, "tire_sidewall_factor": 0.93, "max_susp_roll_deg": 12.0,
+        "base_side_area_m2": 60.0, "base_side_cp_x_m": 11.0, "base_side_cp_z_m": 2.35, "base_ref_area_m2": 13.4,
+        "ref_mpg": 6.8, "stock_tire_label": "Interstate Passing Lanes",
+        "source_credit": "Boxfish Multi-Vehicle Passing Aero Lab",
+    },
+    "passing_civ_fla": {
+        "id": "passing_civ_fla", "vehicle_type": "passing",
+        "base_part_id": "pass_civ_fla_base",
+        "name": "1991 Honda Civic Passing 1990 FLA 18-Wheeler",
+        "short_name": "1991 Civic Passing 1990 FLA Semi",
+        "subtitle": "Passing Study · Featherweight Economy Sedan vs Worst Flat-Front Cabover Semi",
+        "curb_weight_lbs": 31500.0, "gvwr_lbs": 80000.0, "front_gawr_lbs": 12000.0, "rear_gawr_lbs": 34000.0,
+        "roof_dynamic_limit_lbs": 0.0, "front_weight_frac": 0.50, "stock_cg_height_m": 1.65,
+        "x_front_axle_m": 0.85, "x_rear_axle_m": 18.8, "stock_track_m": 2.08, "unsprung_wheels_lbs": 3200.0,
+        "roll_stiffness_nm_rad": 260000.0, "roll_center_z_m": 0.55, "tire_sidewall_factor": 0.93, "max_susp_roll_deg": 12.0,
+        "base_side_area_m2": 58.0, "base_side_cp_x_m": 10.5, "base_side_cp_z_m": 2.35, "base_ref_area_m2": 12.6,
+        "ref_mpg": 6.0, "stock_tire_label": "Interstate Passing Lanes",
+        "source_credit": "Boxfish Multi-Vehicle Passing Aero Lab",
+    },
+    "passing_cat_fla": {
+        "id": "passing_cat_fla", "vehicle_type": "passing",
+        "base_part_id": "pass_cat_fla_base",
+        "name": "2008 Caterham Seven R500 Passing 1990 FLA 18-Wheeler",
+        "short_name": "Caterham R500 Passing 1990 FLA Semi",
+        "subtitle": "Passing Study · Open-Cockpit 1,100-lb Roadster vs 13'6\" Flat-Front Semi Bow Wave",
+        "curb_weight_lbs": 31500.0, "gvwr_lbs": 80000.0, "front_gawr_lbs": 12000.0, "rear_gawr_lbs": 34000.0,
+        "roof_dynamic_limit_lbs": 0.0, "front_weight_frac": 0.50, "stock_cg_height_m": 1.65,
+        "x_front_axle_m": 0.85, "x_rear_axle_m": 18.8, "stock_track_m": 2.08, "unsprung_wheels_lbs": 3200.0,
+        "roll_stiffness_nm_rad": 260000.0, "roll_center_z_m": 0.55, "tire_sidewall_factor": 0.93, "max_susp_roll_deg": 12.0,
+        "base_side_area_m2": 58.0, "base_side_cp_x_m": 10.5, "base_side_cp_z_m": 2.35, "base_ref_area_m2": 11.9,
+        "ref_mpg": 6.0, "stock_tire_label": "Interstate Passing Lanes",
+        "source_credit": "Boxfish Multi-Vehicle Passing Aero Lab",
+    },
+    "passing_f350rv_fla": {
+        "id": "passing_f350rv_fla", "vehicle_type": "passing",
+        "base_part_id": "pass_f350rv_fla_base",
+        "name": "1987 F-350 RV Camper Passing 1990 FLA 18-Wheeler",
+        "short_name": "F-350 RV Camper Passing 1990 FLA Semi",
+        "subtitle": "Passing Study · Tall 10-ft Slide-In RV Camper Squeezing Past Worst Flat-Front Semi",
+        "curb_weight_lbs": 31500.0, "gvwr_lbs": 80000.0, "front_gawr_lbs": 12000.0, "rear_gawr_lbs": 34000.0,
+        "roof_dynamic_limit_lbs": 0.0, "front_weight_frac": 0.50, "stock_cg_height_m": 1.65,
+        "x_front_axle_m": 0.85, "x_rear_axle_m": 18.8, "stock_track_m": 2.08, "unsprung_wheels_lbs": 3200.0,
+        "roll_stiffness_nm_rad": 260000.0, "roll_center_z_m": 0.55, "tire_sidewall_factor": 0.93, "max_susp_roll_deg": 12.0,
+        "base_side_area_m2": 62.0, "base_side_cp_x_m": 10.5, "base_side_cp_z_m": 2.35, "base_ref_area_m2": 16.5,
+        "ref_mpg": 6.0, "stock_tire_label": "Interstate Passing Lanes",
+        "source_credit": "Boxfish Multi-Vehicle Passing Aero Lab",
+    },
+    "passing_fla_cen": {
+        "id": "passing_fla_cen", "vehicle_type": "passing",
+        "base_part_id": "pass_fla_cen_base",
+        "name": "1990 FLA 18-Wheeler Passing 2004 Century 18-Wheeler",
+        "short_name": "1990 FLA Passing 2004 Century (2 Semis)",
+        "subtitle": "Passing Study · Brutal Two-Semi Interstate Elephant Race (72-ft Wall-to-Wall Venturi Canyon!)",
+        "curb_weight_lbs": 64000.0, "gvwr_lbs": 160000.0, "front_gawr_lbs": 24000.0, "rear_gawr_lbs": 68000.0,
+        "roof_dynamic_limit_lbs": 0.0, "front_weight_frac": 0.50, "stock_cg_height_m": 1.75,
+        "x_front_axle_m": 1.40, "x_rear_axle_m": 19.6, "stock_track_m": 2.08, "unsprung_wheels_lbs": 6400.0,
+        "roll_stiffness_nm_rad": 500000.0, "roll_center_z_m": 0.56, "tire_sidewall_factor": 0.93, "max_susp_roll_deg": 12.0,
+        "base_side_area_m2": 115.0, "base_side_cp_x_m": 11.0, "base_side_cp_z_m": 2.40, "base_ref_area_m2": 20.9,
+        "ref_mpg": 6.2, "stock_tire_label": "Dual Class 8 11R22.5",
+        "source_credit": "Boxfish Multi-Vehicle Passing Aero Lab",
+    },
 }
 
 BASE_VEHICLE_DEFAULTS: dict[str, Any] = VEHICLE_SPECS["ridgeline_mk2"]
@@ -721,6 +806,12 @@ def infer_vehicle_id_for_part(part: dict[str, Any]) -> str:
         return "freightliner_cascadia"
     if pid.startswith("sfm_") or "superfastmatt" in name or "sf1" in name:
         return "superfastmatt_sf1"
+    if pid.startswith("pass_rl_fla"): return "passing_rl_fla"
+    if pid.startswith("pass_rl_cen"): return "passing_rl_cen"
+    if pid.startswith("pass_civ_fla"): return "passing_civ_fla"
+    if pid.startswith("pass_cat_fla"): return "passing_cat_fla"
+    if pid.startswith("pass_f350rv_fla"): return "passing_f350rv_fla"
+    if pid.startswith("pass_fla_cen"): return "passing_fla_cen"
     return "ridgeline_mk2"
 
 

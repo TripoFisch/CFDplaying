@@ -107,6 +107,7 @@ class CreateRunRequest(BaseModel):
     speed_mph: float = Field(default=70.0, ge=10.0, le=400.0)
     yaw_deg: float = Field(default=0.0, ge=-180.0, le=180.0)
     n_cores: int = Field(default=DEFAULT_CORES, ge=1, le=MAX_CORES)
+    queue_priority: int | None = None
     rotating_wheels: bool | None = None
     rans_iters: int | None = None
     end_time: float | None = None
@@ -177,6 +178,7 @@ class BatchQueueRequest(BaseModel):
     speed_mph: float = Field(default=70.0, ge=10.0, le=400.0)
     yaw_deg: float = Field(default=0.0, ge=-180.0, le=180.0)
     n_cores: int = Field(default=DEFAULT_CORES, ge=1, le=MAX_CORES)
+    queue_priority: int | None = None
     rotating_wheels: bool | None = None
     tag_prefix: str = ""
 
@@ -623,6 +625,8 @@ def api_create_run(req: CreateRunRequest) -> dict[str, Any]:
         cfg["delta_t"] = float(req.delta_t)
     if req.probes is not None:
         cfg["probes"] = req.probes
+    if req.queue_priority is not None:
+        cfg["queue_priority"] = int(req.queue_priority)
 
     run_rec = {
         "id": run_id,
@@ -639,7 +643,7 @@ def api_create_run(req: CreateRunRequest) -> dict[str, Any]:
         "created_at": utc_now(),
     }
     insert_run(run_rec)
-    RUNNER.enqueue(run_id)
+    RUNNER.enqueue(run_id, preset=req.preset, priority=req.queue_priority)
     return get_run(run_id)  # type: ignore[return-value]
 
 
