@@ -391,8 +391,8 @@ def bootstrap_pod_worker(ip: str, port: int) -> None:
     print(f"[worker {ip}] Bootstrap complete — ready to solve!", flush=True)
 
 
-def claim_next_queued_run(worker_label: str, include_ultimate: bool = False, only_ultimate: bool = False) -> dict[str, Any] | None:
-    """Zero-race claim from BACK of cfd-compute's queue: cancels original queued row and creates a fresh RunPod row."""
+def claim_next_queued_run(worker_label: str, include_ultimate: bool = False, only_ultimate: bool = False, only_2x_and_passing: bool = False) -> dict[str, Any] | None:
+    """Zero-race claim from cfd-compute's queue: cancels original queued row and creates a fresh RunPod row."""
     with _CLAIM_LOCK:
         if only_ultimate:
             presets_tuple = ('ultimate',)
@@ -408,12 +408,18 @@ conn = sqlite3.connect({DB_PATH!r}, timeout=30)
 conn.row_factory = sqlite3.Row
 cur = conn.cursor()
 presets = {presets_tuple!r}
-ph = ','.join('?' for _ in presets)
-# Claim from BACK (newest first) while cfd-compute drains FRONT (oldest first)
-row = cur.execute(
-    f"SELECT * FROM runs WHERE status='queued' AND preset IN ({{ph}}) ORDER BY created_at DESC LIMIT 1",
-    presets,
-).fetchone()
+only_2x_pass = {bool(only_2x_and_passing)!r}
+if only_2x_pass:
+    row = cur.execute(
+        "SELECT * FROM runs WHERE status='queued' AND (preset='eng_aero' OR config_json LIKE '%\\"queue_priority\\": 2%') ORDER BY CASE WHEN preset='eng_aero' THEN 0 ELSE 1 END, created_at ASC LIMIT 1"
+    ).fetchone()
+else:
+    ph = ','.join('?' for _ in presets)
+    # Claim from BACK (newest first) while cfd-compute drains FRONT (oldest first)
+    row = cur.execute(
+        f"SELECT * FROM runs WHERE status='queued' AND preset IN ({{ph}}) ORDER BY created_at DESC LIMIT 1",
+        presets,
+    ).fetchone()
 if not row:
     print('NONE')
 else:
@@ -787,6 +793,7 @@ def main() -> None:
     parser.add_argument("--disk", type=int, default=80, help="Container disk size in GB (default 80, use 160 for ULTIMATE)")
     parser.add_argument("--include-ultimate", action="store_true", help="Also let RunPod pods claim ULTIMATE jobs")
     parser.add_argument("--only-ultimate", action="store_true", help="Claim ONLY ULTIMATE jobs using 128GB high-mem CPU pods")
+    parser.add_argument("--only-2x-and-passing", action="store_true", help="Claim ONLY Detailed 2x (eng_aero) and Passing Scenario (queue_priority=2) jobs")
     parser.add_argument("--reuse-existing", action="store_true", help="Attach to already-running truckcfd-cpu-* pods before creating new ones")
     parser.add_argument("--only-pod-id", help="Attach exclusively to a single existing truckcfd-cpu-* pod ID")
     parser.add_argument("--until-peer-pod-done", help="Keep stealing non-ULTIMATE jobs only while this peer pod ID is RUNNING; when it finishes, requeue any unfinished job to end of local queue and terminate")
@@ -839,7 +846,12 @@ def main() -> None:
                 if args.until_peer_pod_done and not is_pod_running(api_key, args.until_peer_pod_done):
                     print(f"[{label} {ip}] Peer ULTIMATE pod {args.until_peer_pod_done} finished — exiting cleanly to terminate.", flush=True)
                     return
-                job = claim_next_queued_run(label, include_ultimate=args.include_ultimate, only_ultimate=args.only_ultimate)
+                job = claim_next_queued_run(
+                    label,
+                    include_ultimate=args.include_ultimate,
+                    only_ultimate=args.only_ultimate,
+                    only_2x_and_passing=args.only_2x_and_passing,
+                )
                 if not job:
                     print(f"[{label} {ip}] No more queued jobs — exiting cleanly.", flush=True)
                     return
