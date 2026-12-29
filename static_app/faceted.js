@@ -7,11 +7,13 @@ export const VEHICLE_TYPE_GROUPS = [
   { id: 'car_track', label: 'Cars, Roadsters & Land Speed', icon: '🏎' },
   { id: 'semi', label: 'Class 8 Semi-Trucks (18-Wheelers)', icon: '🚛' },
   { id: 'passing', label: 'Passing & Multi-Vehicle Scenarios', icon: '⚡' },
+  { id: 'drafting', label: 'Highway Drafting & Slipstream', icon: '💨' },
 ];
 
 export function classifyVehicleType(vid = '', vspec = null) {
   if (vspec?.vehicle_type) return vspec.vehicle_type;
   const s = String(vid || '').toLowerCase();
+  if (s.startsWith('drafting_') || s.startsWith('draft_')) return 'drafting';
   if (s.startsWith('passing_') || s.startsWith('pass_')) return 'passing';
   if (/^(kenworth_|freightliner_|fl_|kwk)/.test(s)) return 'semi';
   if (/^(civic_|elcamino_|caterham_|superfastmatt_|sfm_)/.test(s)) return 'car_track';
@@ -21,7 +23,7 @@ export function classifyVehicleType(vid = '', vspec = null) {
 
 export const FACET_GROUPS = [
   { id: 'vehicle', label: 'Vehicle', icon: '🚗', exclusive: true },
-  { id: 'passing_pos', label: 'Passing Position', icon: '🏁', exclusive: true },
+  { id: 'passing_pos', label: 'Passing / Drafting Position', icon: '🏁', exclusive: true },
   { id: 'stance', label: 'Stance (Lift & Tires)', icon: '🛞', exclusive: true },
   { id: 'covers', label: 'Bed Covers, Campers & Trailers', icon: '🏕', exclusive: false },
   { id: 'bed_racks', label: 'Bed Racks', icon: '🧱', exclusive: false },
@@ -235,7 +237,7 @@ export function shortPartName(name = '') {
 
 export function classifyPartFacet(part) {
   const n = (part?.name || '').toLowerCase();
-  if (/^pos\s*\d|passing\s*pos|rear trailer wake|mid-trailer.*suction|cab.*bow[- ]?wave|trailer-to-trailer|cab-to-cab/.test(n)) {
+  if (/^pos\s*\d|^gap\s*\d|draft.*\d+\s*ft|passing\s*pos|rear trailer wake|mid-trailer.*suction|cab.*bow[- ]?wave|trailer-to-trailer|cab-to-cab/.test(n)) {
     return 'passing_pos';
   }
   if (/53-ft|semi-trailer|dry van|flatbed trailer|tanker trailer|tonneau|camper|fiberglass|wildtop|milesrunner|flated|gaia|softopper|toolbox|bed extender|soft-top/.test(n)) {
@@ -261,6 +263,7 @@ const KNOWN_BASE_PART_IDS = new Set([
   'sfm_sf1_2025',
   'pass_rl_fla_base', 'pass_rl_cen_base', 'pass_civ_fla_base',
   'pass_cat_fla_base', 'pass_f350rv_fla_base', 'pass_fla_cen_base', 'pass_sf1_fla_base',
+  'draft_civ_cen_base', 'draft_rl_cen_base', 'draft_cas_cen_base',
 ]);
 
 export function getRunModPartIds(run, partsById) {

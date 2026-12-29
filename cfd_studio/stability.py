@@ -763,6 +763,49 @@ VEHICLE_SPECS: dict[str, dict[str, Any]] = {
         "ref_mpg": 6.0, "stock_tire_label": "Bonneville + Class 8",
         "source_credit": "Boxfish Multi-Vehicle Passing Aero Lab",
     },
+    # --- Highway Drafting & Slipstreaming Scenarios (Vehicle Type: Drafting) ---
+    "drafting_civ_cen": {
+        "id": "drafting_civ_cen", "vehicle_type": "drafting",
+        "base_part_id": "draft_civ_cen_base",
+        "name": "1991 Honda Civic Drafting 2004 Century 18-Wheeler",
+        "short_name": "1991 Civic Drafting 2004 Century Semi",
+        "subtitle": "Highway Drafting Lab · Compact Sedan Slipstreaming 10 / 25 / 50 / 100 ft Behind 53' Semi",
+        "curb_weight_lbs": 34800.0, "gvwr_lbs": 80000.0, "front_gawr_lbs": 12000.0, "rear_gawr_lbs": 34000.0,
+        "roof_dynamic_limit_lbs": 0.0, "front_weight_frac": 0.50, "stock_cg_height_m": 1.65,
+        "x_front_axle_m": 1.40, "x_rear_axle_m": 19.6, "stock_track_m": 2.08, "unsprung_wheels_lbs": 3200.0,
+        "roll_stiffness_nm_rad": 260000.0, "roll_center_z_m": 0.56, "tire_sidewall_factor": 0.93, "max_susp_roll_deg": 12.0,
+        "base_side_area_m2": 60.0, "base_side_cp_x_m": 11.0, "base_side_cp_z_m": 2.35, "base_ref_area_m2": 10.3,
+        "ref_mpg": 35.0, "stock_tire_label": "Highway Slipstream",
+        "source_credit": "Boxfish Highway Drafting Aero Lab",
+    },
+    "drafting_rl_cen": {
+        "id": "drafting_rl_cen", "vehicle_type": "drafting",
+        "base_part_id": "draft_rl_cen_base",
+        "name": "2020 Ridgeline (TrueAsBuilt) Drafting 2004 Century 18-Wheeler",
+        "short_name": "Ridgeline Drafting 2004 Century Semi",
+        "subtitle": "Highway Drafting Lab · Loaded 10-Mod Ridgeline Slipstreaming 10 / 25 / 50 / 100 ft Behind 53' Semi",
+        "curb_weight_lbs": 37000.0, "gvwr_lbs": 80000.0, "front_gawr_lbs": 12000.0, "rear_gawr_lbs": 34000.0,
+        "roof_dynamic_limit_lbs": 0.0, "front_weight_frac": 0.50, "stock_cg_height_m": 1.65,
+        "x_front_axle_m": 1.40, "x_rear_axle_m": 19.6, "stock_track_m": 2.08, "unsprung_wheels_lbs": 3200.0,
+        "roll_stiffness_nm_rad": 260000.0, "roll_center_z_m": 0.56, "tire_sidewall_factor": 0.93, "max_susp_roll_deg": 12.0,
+        "base_side_area_m2": 62.0, "base_side_cp_x_m": 11.0, "base_side_cp_z_m": 2.35, "base_ref_area_m2": 10.3,
+        "ref_mpg": 21.0, "stock_tire_label": "Highway Slipstream",
+        "source_credit": "Boxfish Highway Drafting Aero Lab",
+    },
+    "drafting_cas_cen": {
+        "id": "drafting_cas_cen", "vehicle_type": "drafting",
+        "base_part_id": "draft_cas_cen_base",
+        "name": "2016 Cascadia 18-Wheeler Platooning 2004 Century 18-Wheeler",
+        "short_name": "2016 Cascadia Drafting 2004 Century (Platooning)",
+        "subtitle": "Truck Platooning Lab · Two 72-ft Class 8 Semis Drafting 10 / 25 / 50 / 100 ft Apart",
+        "curb_weight_lbs": 65000.0, "gvwr_lbs": 160000.0, "front_gawr_lbs": 24000.0, "rear_gawr_lbs": 68000.0,
+        "roof_dynamic_limit_lbs": 0.0, "front_weight_frac": 0.50, "stock_cg_height_m": 1.75,
+        "x_front_axle_m": 1.40, "x_rear_axle_m": 19.6, "stock_track_m": 2.08, "unsprung_wheels_lbs": 6400.0,
+        "roll_stiffness_nm_rad": 500000.0, "roll_center_z_m": 0.56, "tire_sidewall_factor": 0.93, "max_susp_roll_deg": 12.0,
+        "base_side_area_m2": 118.0, "base_side_cp_x_m": 25.0, "base_side_cp_z_m": 2.40, "base_ref_area_m2": 10.3,
+        "ref_mpg": 7.4, "stock_tire_label": "Dual Class 8 Platoon",
+        "source_credit": "Boxfish Highway Drafting Aero Lab",
+    },
 }
 
 BASE_VEHICLE_DEFAULTS: dict[str, Any] = VEHICLE_SPECS["ridgeline_mk2"]
@@ -827,6 +870,9 @@ def infer_vehicle_id_for_part(part: dict[str, Any]) -> str:
     if pid.startswith("pass_f350rv_fla"): return "passing_f350rv_fla"
     if pid.startswith("pass_fla_cen"): return "passing_fla_cen"
     if pid.startswith("pass_sf1_fla"): return "passing_sf1_fla"
+    if pid.startswith("draft_civ_cen"): return "drafting_civ_cen"
+    if pid.startswith("draft_rl_cen"): return "drafting_rl_cen"
+    if pid.startswith("draft_cas_cen"): return "drafting_cas_cen"
     return "ridgeline_mk2"
 
 

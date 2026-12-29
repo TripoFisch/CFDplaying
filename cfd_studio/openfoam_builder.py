@@ -386,14 +386,15 @@ def build_openfoam_case(
         # Filter probes above z_floor
         probes = [p for p in probes if p["pos"][2] > dom_zmin + 0.05]
     elif rig_span > 8.5 or truck_H > 2.6:
-        # Class 8 semi-truck (bobtail or 53-ft trailer): SAE-style wind tunnel with scaled base_cell
-        # so Quick Aero stays ~2.5-4.5M cells and Detailed 2x stays ~5-8M cells on local cfd-compute.
-        scale_f = max(1.0, (max(rig_span, truck_H * 2.2) / 6.2) ** 0.58)
+        # Class 8 semi-truck, passing pair, or long highway drafting rig (up to 75m):
+        # SAE-style wind tunnel with scaled base_cell so Quick Aero stays ~2.5-4.5M cells & 2x ~5-8M cells.
+        eff_span = min(rig_span, 38.0) if rig_span > 25.0 else rig_span
+        scale_f = max(1.0, (max(eff_span, truck_H * 2.2) / 6.2) ** 0.58)
         base_cell = round(base_cell * scale_f, 4)
-        char_L = min(rig_span, 18.0)
+        char_L = min(rig_span, 22.0) if rig_span > 25.0 else min(rig_span, 18.0)
         side_pad = max(3.0 * min(truck_W, 3.0), 1.05 * truck_W)
-        dom_xmin = round(float(all_bounds_min[0]) - 1.5 * char_L, 3)
-        dom_xmax = round(float(all_bounds_max[0]) + 2.6 * char_L, 3)
+        dom_xmin = round(float(all_bounds_min[0]) - 1.4 * min(char_L, 18.0), 3)
+        dom_xmax = round(float(all_bounds_max[0]) + 2.2 * min(char_L, 18.0), 3)
         dom_ymin = round(float(all_bounds_min[1]) - side_pad, 3)
         dom_ymax = round(float(all_bounds_max[1]) + side_pad, 3)
         dom_zmin = 0.0

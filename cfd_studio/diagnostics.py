@@ -267,6 +267,31 @@ def compute_smoke_rakes(meta: dict[str, Any]) -> dict[str, dict[str, Any]]:
             "rake_h4_bed": {"label": "H3: Rear Trailer Wake Vortex (Z=2.0m)", "start": [x_wake, -1.3, 2.0], "end": [x_wake, round(float(bmax[1]), 3), 2.0], "n_points": 22, "direction": "both"},
         }
 
+    if L > 25.0 and W <= 3.8:
+        # Highway Drafting / Slipstreaming Rig (Lead 53' Semi [0..22m] + Gap [3..30m] + Follower):
+        # Dedicated Drafting Streamers bridging lead trailer rear lip -> gap vortex -> follower nose & roof!
+        x_lead = round(float(bmin[0]) - 2.4, 3)
+        x_tr_rear = 22.05
+        # Estimate follower nose X (near bmax_x - follower_len, or halfway past trailer rear!)
+        x_gap_mid = round(0.5 * (x_tr_rear + max(x_tr_rear + 2.0, float(bmax[0]) - 5.2)), 3)
+        x_fol_nose = round(max(x_tr_rear + 1.2, float(bmax[0]) - 5.6 if L < 55.0 else float(bmax[0]) - 22.2), 3)
+        x_wake = round(float(bmax[0]) + 0.35, 3)
+        z_hi = round(z_top + 0.45, 3)
+        return {
+            "rake_v1_driver_outer": {"label": "V1: Lead Semi Left Edge (Y=-1.28m)", "start": [x_lead, -1.28, 0.25], "end": [x_lead, -1.28, z_hi], "n_points": 20},
+            "rake_v2_driver_quarter": {"label": "V2: Quarter-Track Left (Y=-0.65m)", "start": [x_lead, -0.65, 0.25], "end": [x_lead, -0.65, z_hi], "n_points": 22},
+            "rake_v3_centerline": {"label": "V3: Full-Rig Centerline (Lead → Gap → Follower)", "start": [x_lead, 0.0, 0.20], "end": [x_lead, 0.0, round(z_hi + 0.2, 3)], "n_points": 28},
+            "rake_v4_pass_quarter": {"label": "V4: Quarter-Track Right (Y=+0.65m)", "start": [x_lead, 0.65, 0.25], "end": [x_lead, 0.65, z_hi], "n_points": 22},
+            "rake_v5_pass_outer": {"label": "V5: Lead Semi Right Edge (Y=+1.28m)", "start": [x_lead, 1.28, 0.25], "end": [x_lead, 1.28, z_hi], "n_points": 20},
+            "rake_d1_trailer_lip": {"label": "D1: Lead Trailer Rear Roof-Lip Shear Layer (X=22.0m)", "start": [x_tr_rear, -1.25, 4.02], "end": [x_tr_rear, 1.25, 4.02], "n_points": 24, "direction": "both"},
+            "rake_d2_gap_center_v": {"label": f"D2: Drafting Gap Centerline Vortex Curtain (X={x_gap_mid:.1f}m)", "start": [x_gap_mid, 0.0, 0.20], "end": [x_gap_mid, 0.0, 4.10], "n_points": 28, "direction": "both"},
+            "rake_d3_gap_mid_h": {"label": f"D3: Drafting Gap Horizontal Wake Sheet (X={x_gap_mid:.1f}m, Z=1.15m)", "start": [x_gap_mid, -1.35, 1.15], "end": [x_gap_mid, 1.35, 1.15], "n_points": 26, "direction": "both"},
+            "rake_d4_follower_nose": {"label": f"D4: Following Vehicle Nose Impact Curtain (X={x_fol_nose:.1f}m)", "start": [x_fol_nose, 0.0, 0.15], "end": [x_fol_nose, 0.0, 3.60], "n_points": 26, "direction": "both"},
+            "rake_h1_car_height": {"label": "H1: Following-Car Door / Hood Height Plan (Z=1.05m)", "start": [x_lead, -1.55, 1.05], "end": [x_lead, 1.55, 1.05], "n_points": 24},
+            "rake_h2_mid_trailer": {"label": "H2: Mid-Trailer Horizontal Shear (Z=2.40m)", "start": [x_lead, -1.55, 2.40], "end": [x_lead, 1.55, 2.40], "n_points": 22},
+            "rake_h4_bed": {"label": f"H3: Final Trailing Wake Behind Follower (X={x_wake:.1f}m)", "start": [x_wake, -1.35, 1.50], "end": [x_wake, 1.35, 1.50], "n_points": 22, "direction": "both"},
+        }
+
     if not use_scaled:
         return {
             # 7 Full-Height Vertical Smoke Curtains (Ground Z=0.12m -> Above Roof Box Z=2.28m, ahead of front bumper)
@@ -581,7 +606,7 @@ functions
 }}
 """
 
-    stream_lifetime = 12000 if Lw > 10.0 else 5000
+    stream_lifetime = 26000 if Lw > 25.0 else (12000 if Lw > 10.0 else 5000)
     stream_blocks = []
     for rname, rinfo in rakes.items():
         s0 = rinfo["start"]
