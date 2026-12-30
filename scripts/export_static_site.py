@@ -596,6 +596,16 @@ def _stance_label_py(cfg: dict[str, Any], vid: str) -> str:
         "freightliner_coronado": '41.5"',
         "freightliner_cascadia": '41.5"',
         "superfastmatt_sf1": '19.7"',
+        "sprinter_2006": '29.2"',
+        "porsche_356a_speedster": '24.5"',
+        "porsche_356a_coupe": '24.5"',
+        "porsche_356b": '24.5"',
+        "porsche_356c": '24.6"',
+        "porsche_356_racing": '24.8"',
+        "porsche_911": '24.8"',
+        "delorean_dmc12": '23.2"',
+        "rav4_2018": '28.0"',
+        "veloster_2020": '25.1"',
     }
     stock_od = stock_od_map.get(vid, '29.6"')
     parts = []

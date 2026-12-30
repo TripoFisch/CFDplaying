@@ -4,6 +4,7 @@
 export const VEHICLE_TYPE_GROUPS = [
   { id: 'pickup', label: 'Pickup Trucks', icon: '🛻' },
   { id: 'suv_wagon', label: 'SUVs & Wagons', icon: '🚙' },
+  { id: 'vans', label: 'Vans & Campers', icon: '🚐' },
   { id: 'car_track', label: 'Cars, Roadsters & Land Speed', icon: '🏎' },
   { id: 'semi', label: 'Class 8 Semi-Trucks (18-Wheelers)', icon: '🚛' },
   { id: 'passing', label: 'Passing & Multi-Vehicle Scenarios', icon: '⚡' },
@@ -16,8 +17,9 @@ export function classifyVehicleType(vid = '', vspec = null) {
   if (s.startsWith('drafting_') || s.startsWith('draft_')) return 'drafting';
   if (s.startsWith('passing_') || s.startsWith('pass_')) return 'passing';
   if (/^(kenworth_|freightliner_|fl_|kwk)/.test(s)) return 'semi';
-  if (/^(civic_|elcamino_|caterham_|superfastmatt_|sfm_)/.test(s)) return 'car_track';
-  if (/^(wrangler_|forester_|bronco_|cherokee_|plymouth_)/.test(s)) return 'suv_wagon';
+  if (/^(sprinter_|transit_|vw_bus)/.test(s)) return 'vans';
+  if (/^(civic_|elcamino_|caterham_|superfastmatt_|sfm_|porsche_|delorean_|veloster_)/.test(s)) return 'car_track';
+  if (/^(wrangler_|forester_|bronco_|cherokee_|plymouth_|rav4_)/.test(s)) return 'suv_wagon';
   return 'pickup';
 }
 
@@ -90,6 +92,16 @@ const STOCK_TIRE_BY_VEHICLE = {
   freightliner_coronado: '41.5" (11R22.5)',
   freightliner_cascadia: '41.5" (11R22.5)',
   superfastmatt_sf1: '19.7" Bonneville',
+  sprinter_2006: '29.2" (LT225/75R16)',
+  porsche_356a_speedster: '24.5" (165R15)',
+  porsche_356a_coupe: '24.5" (165R15)',
+  porsche_356b: '24.5" (165R15)',
+  porsche_356c: '24.6" (165R15)',
+  porsche_356_racing: '24.8" Race Slicks',
+  porsche_911: '24.8" (205/55R16)',
+  delorean_dmc12: '23.2"/26.1" Staggered',
+  rav4_2018: '28.0" (225/65R17)',
+  veloster_2020: '25.1" (225/40R18)',
 };
 
 export function stockTireLabel(vehicleId = null) {
