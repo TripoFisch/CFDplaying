@@ -19,7 +19,7 @@ export function classifyVehicleType(vid = '', vspec = null) {
   if (/^(kenworth_|freightliner_|fl_|kwk)/.test(s)) return 'semi';
   if (/^(sprinter_|transit_|vw_bus)/.test(s)) return 'vans';
   if (/^(civic_|elcamino_|caterham_|superfastmatt_|sfm_|porsche_|delorean_|veloster_)/.test(s)) return 'car_track';
-  if (/^(wrangler_|forester_|bronco_|cherokee_|plymouth_|rav4_)/.test(s)) return 'suv_wagon';
+  if (/^(wrangler_|forester_|bronco_|cherokee_|plymouth_|rav4_|willys_)/.test(s)) return 'suv_wagon';
   return 'pickup';
 }
 
@@ -99,6 +99,10 @@ const STOCK_TIRE_BY_VEHICLE = {
   porsche_356c: '24.6" (165R15)',
   porsche_356_racing: '24.8" Race Slicks',
   porsche_911: '24.8" (205/55R16)',
+  porsche_type64_1939: '24.4" Vintage Spatted',
+  porsche_911_1964: '24.8" (165HR15)',
+  porsche_911_gt3rs: '27.6"/28.6" Cup 2R',
+  willys_wagon_1957: '30.1" Vintage Bias',
   delorean_dmc12: '23.2"/26.1" Staggered',
   rav4_2018: '28.0" (225/65R17)',
   veloster_2020: '25.1" (225/40R18)',
