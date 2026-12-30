@@ -52,12 +52,11 @@ def submit(name: str, part_ids: list[str], speed_mph: float, yaw_deg: float, pri
         "description": desc,
         "preset": "quick_aero",
         "part_ids": part_ids,
-        "config": {
-            "speed_mph": float(speed_mph),
-            "yaw_deg": float(yaw_deg),
-            "queue_priority": int(prio),
-            "stance": {"lift_in": 0.0, "tire_size": "stock"},
-        },
+        "speed_mph": float(speed_mph),
+        "yaw_deg": float(yaw_deg),
+        "n_cores": 20,
+        "queue_priority": int(prio),
+        "stance": {"lift_in": 0.0, "tire_size": "stock"},
     }
     req = urllib.request.Request(
         API,
