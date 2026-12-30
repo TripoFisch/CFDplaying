@@ -439,13 +439,13 @@ export const VEHICLE_GUIDE_NOTES = {
     sourceUrl: 'https://www.printables.com/model/894954-delorean-dmc-12-kit-card-known-from-back-to-the-fu',
   },
   porsche_356a_coupe: {
-    era: 'Classic Early Teardrop Coupe (1956 356A)',
-    mpgNote: '28 mpg hwy classic baseline — authentic low-bumper, low-headlight, single-grille 1956 Porsche 356A Coupe (L/W 2.45, H/W 0.80 — factory-blueprint match)!',
+    era: 'Classic Early Teardrop Coupe (1957 356A)',
+    mpgNote: '28 mpg hwy classic baseline — authentic low-bumper, low-headlight, single-grille 1957 Porsche 356A Coupe (L/W 2.45, H/W 0.80 — factory-blueprint match)!',
     helped: 'Lower nose, smoother low-mounted bumpers, and tucked teardrops vs the taller-bumper 356B/C make this our baseline early-356 aero benchmark.',
     hurt: 'Classic rear-engine fastback silhouette creates noticeable rear lift at highway speeds compared to modern spoilers.',
     comments: 'Direct A/B evolutionary comparison against the 1961 356B T5 Coupe (raised bumpers/lights), 1964 356C T6 Coupe (squared hood, twin grilles, larger rear glass), and 1956 Outlaw Racing Speedster!',
-    sourceName: 'Community 1956 Porsche 356A Coupe Full-Scale STL (356.stl)',
-    sourceDetail: '322k-tri full-scale 1956 Porsche 356A Coupe geometry verified against Porsche factory dimensions (3.98 m L × 1.64 m W × 1.31 m H).',
+    sourceName: 'Community 1957 Porsche 356A Coupe Full-Scale STL (356.stl)',
+    sourceDetail: '322k-tri full-scale 1957 Porsche 356A Coupe geometry verified against Porsche factory dimensions (3.98 m L × 1.64 m W × 1.31 m H).',
     sourceUrl: '',
   },
   porsche_356c: {
