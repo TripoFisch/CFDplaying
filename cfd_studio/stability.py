@@ -1084,6 +1084,96 @@ VEHICLE_SPECS: dict[str, dict[str, Any]] = {
         "stock_tire_label": "Stock 30.1\" Vintage Bias",
         "source_credit": "https://cults3d.com/en/3d-model/various/ika-estanciera-1957-66-willys-jeep-station-wagon",
     },
+    "porsche_panamera": {
+        "id": "porsche_panamera",
+        "vehicle_type": "car_track",
+        "base_part_id": "porsche_panamera",
+        "name": "2021 Porsche Panamera (971 Sport Sedan)",
+        "short_name": "2021 Porsche Panamera",
+        "subtitle": "2nd-Gen 971 Executive Fastback · 4-Door Teardrop Autobahn Cruiser",
+        "curb_weight_lbs": 4380.0, "gvwr_lbs": 5535.0, "front_gawr_lbs": 2750.0, "rear_gawr_lbs": 2950.0,
+        "roof_dynamic_limit_lbs": 165.0, "front_weight_frac": 0.54, "stock_cg_height_m": 0.50,
+        "x_front_axle_m": 0.96, "x_rear_axle_m": 3.91, "stock_track_m": 1.67, "unsprung_wheels_lbs": 235.0,
+        "roll_stiffness_nm_rad": 92000.0, "roll_center_z_m": 0.18, "tire_sidewall_factor": 0.98, "max_susp_roll_deg": 8.0,
+        "base_side_area_m2": 5.30, "base_side_cp_x_m": 2.55, "base_side_cp_z_m": 0.72, "base_ref_area_m2": 2.38,
+        "ref_mpg": 24.0, "stock_tire_label": "Stock 27.6\" (275/40R20)",
+        "source_credit": "Community Porsche Panamera 971 STL",
+    },
+    "porsche_macan_gts": {
+        "id": "porsche_macan_gts",
+        "vehicle_type": "suv_wagon",
+        "base_part_id": "porsche_macan_gts",
+        "name": "2022 Porsche Macan GTS",
+        "short_name": "2022 Porsche Macan GTS",
+        "subtitle": "High-Performance Compact Luxury Crossover SUV · Fastback Hatch",
+        "curb_weight_lbs": 4400.0, "gvwr_lbs": 5688.0, "front_gawr_lbs": 2860.0, "rear_gawr_lbs": 2980.0,
+        "roof_dynamic_limit_lbs": 165.0, "front_weight_frac": 0.54, "stock_cg_height_m": 0.61,
+        "x_front_axle_m": 0.92, "x_rear_axle_m": 3.73, "stock_track_m": 1.65, "unsprung_wheels_lbs": 240.0,
+        "roll_stiffness_nm_rad": 84000.0, "roll_center_z_m": 0.23, "tire_sidewall_factor": 0.97, "max_susp_roll_deg": 10.5,
+        "base_side_area_m2": 5.45, "base_side_cp_x_m": 2.40, "base_side_cp_z_m": 0.85, "base_ref_area_m2": 2.62,
+        "ref_mpg": 22.0, "stock_tire_label": "Stock 29.0\" (265/40R21)",
+        "source_credit": "Community Porsche Macan GTS STL",
+    },
+    "porsche_911_rwb": {
+        "id": "porsche_911_rwb",
+        "vehicle_type": "car_track",
+        "base_part_id": "porsche_911_rwb",
+        "name": "RWB Porsche 911 Widebody (Bi-Plane Wing)",
+        "short_name": "RWB Porsche 911 Widebody",
+        "subtitle": "RAUH-Welt Begriff Extreme Widebody 911 · Stacked Bi-Plane GT Wing & Front Canards",
+        "curb_weight_lbs": 2850.0, "gvwr_lbs": 3400.0, "front_gawr_lbs": 1500.0, "rear_gawr_lbs": 2050.0,
+        "roof_dynamic_limit_lbs": 0.0, "front_weight_frac": 0.40, "stock_cg_height_m": 0.41,
+        "x_front_axle_m": 0.98, "x_rear_axle_m": 3.25, "stock_track_m": 1.62, "unsprung_wheels_lbs": 185.0,
+        "roll_stiffness_nm_rad": 115000.0, "roll_center_z_m": 0.14, "tire_sidewall_factor": 0.99, "max_susp_roll_deg": 6.0,
+        "base_side_area_m2": 4.05, "base_side_cp_x_m": 2.25, "base_side_cp_z_m": 0.62, "base_ref_area_m2": 2.02,
+        "ref_mpg": 17.0, "stock_tire_label": "Stock 25.5\" Wide Slicks",
+        "source_credit": "https://cults3d.com/en/users/cttdrn2/3d-models",
+    },
+    "porsche_904_gts": {
+        "id": "porsche_904_gts",
+        "vehicle_type": "car_track",
+        "base_part_id": "porsche_904_gts",
+        "name": "1964 Porsche 904 Carrera GTS",
+        "short_name": "1964 Porsche 904 Carrera GTS",
+        "subtitle": "Mid-Engine Fiberglass Le Mans & Targa Florio Legend · Ultra-Low 1.06 m Kamm-Tail",
+        "curb_weight_lbs": 1445.0, "gvwr_lbs": 1950.0, "front_gawr_lbs": 850.0, "rear_gawr_lbs": 1180.0,
+        "roof_dynamic_limit_lbs": 0.0, "front_weight_frac": 0.45, "stock_cg_height_m": 0.37,
+        "x_front_axle_m": 0.96, "x_rear_axle_m": 3.26, "stock_track_m": 1.32, "unsprung_wheels_lbs": 120.0,
+        "roll_stiffness_nm_rad": 72000.0, "roll_center_z_m": 0.13, "tire_sidewall_factor": 0.97, "max_susp_roll_deg": 7.5,
+        "base_side_area_m2": 3.10, "base_side_cp_x_m": 2.10, "base_side_cp_z_m": 0.50, "base_ref_area_m2": 1.38,
+        "ref_mpg": 24.0, "stock_tire_label": "Stock 23.6\" Race Dunlop",
+        "source_credit": "https://cults3d.com/en/3d-model/game/porsche-904-carrera-gts-1964",
+    },
+    "porsche_910_1967": {
+        "id": "porsche_910_1967",
+        "vehicle_type": "car_track",
+        "base_part_id": "porsche_910_1967",
+        "name": "1967 Porsche 910 Bergspyder",
+        "short_name": "1967 Porsche 910 Bergspyder",
+        "subtitle": "Ultra-Light 1,000-lb European Hillclimb Open-Cockpit Prototype · 0.91 m Tall",
+        "curb_weight_lbs": 1000.0, "gvwr_lbs": 1400.0, "front_gawr_lbs": 620.0, "rear_gawr_lbs": 850.0,
+        "roof_dynamic_limit_lbs": 0.0, "front_weight_frac": 0.44, "stock_cg_height_m": 0.31,
+        "x_front_axle_m": 0.95, "x_rear_axle_m": 3.25, "stock_track_m": 1.44, "unsprung_wheels_lbs": 105.0,
+        "roll_stiffness_nm_rad": 85000.0, "roll_center_z_m": 0.11, "tire_sidewall_factor": 0.98, "max_susp_roll_deg": 6.0,
+        "base_side_area_m2": 2.65, "base_side_cp_x_m": 2.10, "base_side_cp_z_m": 0.42, "base_ref_area_m2": 1.24,
+        "ref_mpg": 20.0, "stock_tire_label": "Stock 22.0\" 13-in Magnesium",
+        "source_credit": "https://cults3d.com/en/3d-model/game/porsche-910-bergspyder-1967",
+    },
+    "porsche_911_rs_1973": {
+        "id": "porsche_911_rs_1973",
+        "vehicle_type": "car_track",
+        "base_part_id": "porsche_911_rs_1973",
+        "name": "1973 Porsche 911 Carrera 2.7 RS (Ducktail)",
+        "short_name": "1973 Porsche 911 2.7 RS",
+        "subtitle": "Factory Sculpted Ducktail Homologation Special · Wind-Tunnel Rear-Lift Breakthrough",
+        "curb_weight_lbs": 2150.0, "gvwr_lbs": 2850.0, "front_gawr_lbs": 1220.0, "rear_gawr_lbs": 1750.0,
+        "roof_dynamic_limit_lbs": 75.0, "front_weight_frac": 0.41, "stock_cg_height_m": 0.44,
+        "x_front_axle_m": 0.88, "x_rear_axle_m": 3.15, "stock_track_m": 1.38, "unsprung_wheels_lbs": 140.0,
+        "roll_stiffness_nm_rad": 66000.0, "roll_center_z_m": 0.16, "tire_sidewall_factor": 0.97, "max_susp_roll_deg": 9.0,
+        "base_side_area_m2": 3.78, "base_side_cp_x_m": 2.12, "base_side_cp_z_m": 0.62, "base_ref_area_m2": 1.72,
+        "ref_mpg": 21.0, "stock_tire_label": "Stock 24.6\" Fuchs",
+        "source_credit": "https://cults3d.com/en/3d-model/game/porsche-911-2-7-rs-1973",
+    },
     # --- Multi-Vehicle Highway Passing Scenarios (Vehicle Type: Passing) ---
     "passing_rl_fla": {
         "id": "passing_rl_fla", "vehicle_type": "passing",
@@ -1315,6 +1405,18 @@ def infer_vehicle_id_for_part(part: dict[str, Any]) -> str:
         return "porsche_356b"
     if pid.startswith("porsche_type64") or "type 64" in name:
         return "porsche_type64_1939"
+    if pid.startswith("porsche_panamera") or "panamera" in name:
+        return "porsche_panamera"
+    if pid.startswith("porsche_macan") or "macan" in name:
+        return "porsche_macan_gts"
+    if pid.startswith("porsche_911_rwb") or "rwb" in name:
+        return "porsche_911_rwb"
+    if pid.startswith("porsche_904") or "904" in name:
+        return "porsche_904_gts"
+    if pid.startswith("porsche_910") or "910" in name or "bergspyder" in name:
+        return "porsche_910_1967"
+    if pid.startswith("porsche_911_rs_1973") or "2.7 rs" in name:
+        return "porsche_911_rs_1973"
     if pid.startswith("porsche_911_gt3rs") or "gt3 rs" in name:
         return "porsche_911_gt3rs"
     if pid.startswith("porsche_911_1964") or "type 901" in name or "1964 porsche 911" in name:
