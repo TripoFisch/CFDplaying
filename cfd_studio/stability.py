@@ -1161,7 +1161,7 @@ VEHICLE_SPECS: dict[str, dict[str, Any]] = {
     },
     "porsche_911_rs_1973": {
         "id": "porsche_911_rs_1973",
-        "vehicle_type": "car_track",
+        "vehicle_type": "porsche",
         "base_part_id": "porsche_911_rs_1973",
         "name": "1973 Porsche 911 Carrera 2.7 RS (Ducktail)",
         "short_name": "1973 Porsche 911 2.7 RS",
@@ -1173,6 +1173,66 @@ VEHICLE_SPECS: dict[str, dict[str, Any]] = {
         "base_side_area_m2": 3.78, "base_side_cp_x_m": 2.12, "base_side_cp_z_m": 0.62, "base_ref_area_m2": 1.72,
         "ref_mpg": 21.0, "stock_tire_label": "Stock 24.6\" Fuchs",
         "source_credit": "https://cults3d.com/en/3d-model/game/porsche-911-2-7-rs-1973",
+    },
+    "porsche_917k_1971": {
+        "id": "porsche_917k_1971",
+        "vehicle_type": "porsche",
+        "base_part_id": "porsche_917k_1971",
+        "name": "1971 Porsche 917K (Gulf Le Mans)",
+        "short_name": "1971 Porsche 917K",
+        "subtitle": "Kurzheck Wedge-Tail Le Mans Winner · Dual Vertical Stabilizer Fins (200+ mph)",
+        "curb_weight_lbs": 1765.0, "gvwr_lbs": 2250.0, "front_gawr_lbs": 900.0, "rear_gawr_lbs": 1400.0,
+        "roof_dynamic_limit_lbs": 0.0, "front_weight_frac": 0.38, "stock_cg_height_m": 0.34,
+        "x_front_axle_m": 0.92, "x_rear_axle_m": 3.22, "stock_track_m": 1.56, "unsprung_wheels_lbs": 145.0,
+        "roll_stiffness_nm_rad": 115000.0, "roll_center_z_m": 0.10, "tire_sidewall_factor": 0.98, "max_susp_roll_deg": 5.0,
+        "base_side_area_m2": 3.15, "base_side_cp_x_m": 2.18, "base_side_cp_z_m": 0.48, "base_ref_area_m2": 1.44,
+        "ref_mpg": 9.0, "stock_tire_label": "15\" Le Mans Slicks",
+        "source_credit": "https://cults3d.com/en/users/GrigaWakka/3d-models",
+    },
+    "porsche_930_turbo_1975": {
+        "id": "porsche_930_turbo_1975",
+        "vehicle_type": "porsche",
+        "base_part_id": "porsche_930_turbo_1975",
+        "name": "1975 Porsche 911 (930) Turbo (Whale Tail)",
+        "short_name": "1975 Porsche 930 Turbo",
+        "subtitle": "Widebody Turbocharged 911 · Iconic Rubber-Lip Whale-Tail Rear Spoiler",
+        "curb_weight_lbs": 2515.0, "gvwr_lbs": 3250.0, "front_gawr_lbs": 1350.0, "rear_gawr_lbs": 2000.0,
+        "roof_dynamic_limit_lbs": 75.0, "front_weight_frac": 0.39, "stock_cg_height_m": 0.45,
+        "x_front_axle_m": 0.92, "x_rear_axle_m": 3.19, "stock_track_m": 1.46, "unsprung_wheels_lbs": 165.0,
+        "roll_stiffness_nm_rad": 72000.0, "roll_center_z_m": 0.16, "tire_sidewall_factor": 0.97, "max_susp_roll_deg": 8.5,
+        "base_side_area_m2": 3.92, "base_side_cp_x_m": 2.18, "base_side_cp_z_m": 0.62, "base_ref_area_m2": 1.84,
+        "ref_mpg": 18.0, "stock_tire_label": "Stock 24.7\" Fuchs Turbo",
+        "source_credit": "https://cults3d.com/en/users/Motor_head/3d-models",
+    },
+    "porsche_959_1988": {
+        "id": "porsche_959_1988",
+        "vehicle_type": "porsche",
+        "base_part_id": "porsche_959_1988",
+        "name": "1988 Porsche 959",
+        "short_name": "1988 Porsche 959",
+        "subtitle": "Group B Zero-Lift Supercar · Integrated Rear Hoop Wing & Flush Underbody",
+        "curb_weight_lbs": 3195.0, "gvwr_lbs": 3850.0, "front_gawr_lbs": 1600.0, "rear_gawr_lbs": 2350.0,
+        "roof_dynamic_limit_lbs": 0.0, "front_weight_frac": 0.42, "stock_cg_height_m": 0.44,
+        "x_front_axle_m": 0.92, "x_rear_axle_m": 3.19, "stock_track_m": 1.54, "unsprung_wheels_lbs": 185.0,
+        "roll_stiffness_nm_rad": 88000.0, "roll_center_z_m": 0.15, "tire_sidewall_factor": 0.98, "max_susp_roll_deg": 7.0,
+        "base_side_area_m2": 4.02, "base_side_cp_x_m": 2.18, "base_side_cp_z_m": 0.63, "base_ref_area_m2": 1.90,
+        "ref_mpg": 16.0, "stock_tire_label": "17\" Hollow-Spoke Mg",
+        "source_credit": "Community Porsche 959 Full-Scale STL",
+    },
+    "porsche_918_spyder_2015": {
+        "id": "porsche_918_spyder_2015",
+        "vehicle_type": "porsche",
+        "base_part_id": "porsche_918_spyder_2015",
+        "name": "2015 Porsche 918 Spyder",
+        "short_name": "2015 Porsche 918 Spyder",
+        "subtitle": "887-hp Hybrid Hypercar · Top-Exit Exhausts & Ground-Effect Diffuser",
+        "curb_weight_lbs": 3692.0, "gvwr_lbs": 4300.0, "front_gawr_lbs": 1950.0, "rear_gawr_lbs": 2500.0,
+        "roof_dynamic_limit_lbs": 0.0, "front_weight_frac": 0.43, "stock_cg_height_m": 0.38,
+        "x_front_axle_m": 1.00, "x_rear_axle_m": 3.73, "stock_track_m": 1.66, "unsprung_wheels_lbs": 195.0,
+        "roll_stiffness_nm_rad": 145000.0, "roll_center_z_m": 0.12, "tire_sidewall_factor": 0.99, "max_susp_roll_deg": 5.0,
+        "base_side_area_m2": 3.98, "base_side_cp_x_m": 2.35, "base_side_cp_z_m": 0.56, "base_ref_area_m2": 1.92,
+        "ref_mpg": 22.0, "stock_tire_label": "20\"/21\" Michelin Cup 2",
+        "source_credit": "Community Porsche 918 Spyder Full-Scale STL",
     },
     # --- Multi-Vehicle Highway Passing Scenarios (Vehicle Type: Passing) ---
     "passing_rl_fla": {
@@ -1417,6 +1477,14 @@ def infer_vehicle_id_for_part(part: dict[str, Any]) -> str:
         return "porsche_910_1967"
     if pid.startswith("porsche_911_rs_1973") or "2.7 rs" in name:
         return "porsche_911_rs_1973"
+    if pid.startswith("porsche_917k") or "917k" in name or "porsche 917" in name:
+        return "porsche_917k_1971"
+    if pid.startswith("porsche_930") or "930" in name:
+        return "porsche_930_turbo_1975"
+    if pid.startswith("porsche_959") or "959" in name:
+        return "porsche_959_1988"
+    if pid.startswith("porsche_918") or "918 spyder" in name:
+        return "porsche_918_spyder_2015"
     if pid.startswith("porsche_911_gt3rs") or "gt3 rs" in name:
         return "porsche_911_gt3rs"
     if pid.startswith("porsche_911_1964") or "type 901" in name or "1964 porsche 911" in name:
