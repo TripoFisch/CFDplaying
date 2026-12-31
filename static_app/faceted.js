@@ -5,6 +5,7 @@ export const VEHICLE_TYPE_GROUPS = [
   { id: 'pickup', label: 'Pickup Trucks', icon: '🛻' },
   { id: 'suv_wagon', label: 'SUVs & Wagons', icon: '🚙' },
   { id: 'vans', label: 'Vans & Campers', icon: '🚐' },
+  { id: 'porsche', label: 'Porsche (1939–2024)', icon: '🏁' },
   { id: 'car_track', label: 'Cars, Roadsters & Land Speed', icon: '🏎' },
   { id: 'semi', label: 'Class 8 Semi-Trucks (18-Wheelers)', icon: '🚛' },
   { id: 'passing', label: 'Passing & Multi-Vehicle Scenarios', icon: '⚡' },
@@ -12,14 +13,15 @@ export const VEHICLE_TYPE_GROUPS = [
 ];
 
 export function classifyVehicleType(vid = '', vspec = null) {
-  if (vspec?.vehicle_type) return vspec.vehicle_type;
   const s = String(vid || '').toLowerCase();
   if (s.startsWith('drafting_') || s.startsWith('draft_')) return 'drafting';
   if (s.startsWith('passing_') || s.startsWith('pass_')) return 'passing';
+  if (s.startsWith('porsche_') || s.includes('porsche')) return 'porsche';
+  if (vspec?.vehicle_type) return vspec.vehicle_type;
   if (/^(kenworth_|freightliner_|fl_|kwk)/.test(s)) return 'semi';
   if (/^(sprinter_|transit_|vw_bus)/.test(s)) return 'vans';
-  if (/^(civic_|elcamino_|caterham_|superfastmatt_|sfm_|porsche_|delorean_|veloster_)/.test(s)) return 'car_track';
-  if (/^(wrangler_|forester_|bronco_|cherokee_|plymouth_|rav4_|willys_|porsche_macan)/.test(s)) return 'suv_wagon';
+  if (/^(civic_|elcamino_|caterham_|superfastmatt_|sfm_|delorean_|veloster_)/.test(s)) return 'car_track';
+  if (/^(wrangler_|forester_|bronco_|cherokee_|plymouth_|rav4_|willys_)/.test(s)) return 'suv_wagon';
   return 'pickup';
 }
 
