@@ -20,7 +20,7 @@ import {
   yawLabelFromKey,
 } from './faceted.js?v=20';
 import { analyzeWeightBalanceClient } from './stability_client.js?v=2';
-import { CROSS_FLEET_HIGHLIGHTS, VEHICLE_GUIDE_NOTES } from './vehicles_guide.js?v=2';
+import { CROSS_FLEET_HIGHLIGHTS, SECTION_INTROS, VEHICLE_GUIDE_NOTES } from './vehicles_guide.js?v=3';
 
 const el = (id) => document.getElementById(id);
 
@@ -2749,11 +2749,38 @@ function renderVehiclesGuideTab() {
   for (const g of VEHICLE_TYPE_GROUPS) {
     const list = byType.get(g.id) || [];
     if (!list.length) continue;
+    if (g.id === 'porsche') {
+      const yr = (v) => {
+        const m = String(v.name || v.id).match(/\b(19\d\d|20\d\d)\b/);
+        if (m) return parseInt(m[1], 10);
+        if (String(v.id).includes('rwb')) return 2015;
+        if (String(v.id).includes('gt3rs')) return 2024;
+        return 2020;
+      };
+      list.sort((a, b) => yr(a) - yr(b) || String(a.name).localeCompare(String(b.name)));
+    }
     const groupRuns = list.reduce((acc, v) => acc + (runsByVid.get(v.id) || []).length, 0);
     mainHtml += `<div class="vg-type-hdr" id="vg-type-${esc(g.id)}">
       <h3>${g.icon} ${esc(g.label)}</h3>
       <span>${list.length} ${list.length === 1 ? 'vehicle' : 'vehicles / scenarios'} · ${groupRuns} completed runs</span>
     </div>`;
+    const secIntro = SECTION_INTROS[g.id];
+    if (secIntro) {
+      mainHtml += `<div class="vg-intro-bar" style="margin:0 0 12px 0;padding:12px 14px;">
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
+          <span class="vg-hl-badge">${esc(secIntro.badge)}</span>
+          <strong style="color:#f8fafc;font-size:14px;">${esc(secIntro.title)}</strong>
+        </div>
+        <div class="hint" style="margin:0 0 10px 0;color:#cbd5e1;">${esc(secIntro.lead)}</div>
+        <div class="vg-highlights-grid" style="grid-template-columns:repeat(auto-fit,minmax(260px,1fr));">
+          ${secIntro.acts.map(a => `
+            <div class="vg-hl-card">
+              <span class="vg-hl-badge">${esc(a.era)}</span>
+              <p style="margin-top:6px;">${esc(a.body)}</p>
+            </div>`).join('')}
+        </div>
+      </div>`;
+    }
 
     for (const v of list) {
       const vruns = runsByVid.get(v.id) || [];

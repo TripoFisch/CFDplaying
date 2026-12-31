@@ -1,6 +1,28 @@
 // Complete Per-Vehicle Engineering Notes, MPG Analysis, Best/Worst Mod Summaries & 3D Model Attributions
 // Used by Tab 4 ("The Vehicles & What We Learned") in the Boxfish App.
 
+export const SECTION_INTROS = {
+  porsche: {
+    badge: '85-Year Wind Tunnel Timeline (1939 → 2024)',
+    title: 'How Porsche Solved the Teardrop Lift Trap — What 14 Cars in OpenFOAM Reveal',
+    lead: 'Running 14 Porsches spanning 85 years through the same full-scale OpenFOAM tunnel exposes one unmistakable engineering story: Ferdinand Porsche nailed low drag in 1939, and the next eight decades were a battle to turn dangerous high-speed lift into usable downforce without giving all that speed back.',
+    acts: [
+      {
+        era: '1939–1964 · Pure Low-Drag Teardrops & The Lift Trap',
+        body: 'The 1939 Type 64 sets Boxfish’s street-car Cd record (0.2262, just 10.2 hp @ 70 mph). Across the 356 lineage, 356A → 356B T5 → 356C T6 trims drag −21.5% (401 → 362 → 315 N), while the 1964 904 Carrera GTS posts our lowest raw street drag (233.9 N / 9.8 hp; only 96 hp @ 150 mph!). The catch: every wingless teardrop acts like an airplane wing—lifting +581 N on the 1957 356A at 70 mph, +1,715 N (21% of weight) at 120 mph, and +2,551 N (42% of weight!) in oblique crosswinds on the Type 64. Even the first 1964 911 SWB still builds +751 N lift at 120 mph.',
+      },
+      {
+        era: '1967–1973 · Breaking Suction Without Ruining Drag',
+        body: 'Porsche flipped the script in two breakthroughs: the featherweight 1967 910 Bergspyder became our earliest true downforce Porsche (−168 N @ 70 mph, −793 N / −178 lbf @ 150 mph) using pure wedge-nose geometry, and the 1973 911 Carrera 2.7 RS Ducktail broke rear-deck suction to slash 120 mph lift −68% (+751 → +243 N) for just +14% drag. (Even our 1961 356B chrome decklid luggage-rack test accidentally acted like a ducktail, cutting lift −69%!)',
+      },
+      {
+        era: '2020s · Factory Downforce Efficiency & Everyday 4-Doors',
+        body: 'At 150 mph, the bolted RWB 911 bi-plane wing makes real downforce (−1,818 N) but burns 272 aero hp (3,028 N) and stalls to lift at +10° yaw. The factory 911 GT3 RS produces MORE downforce (−2,193 N / −493 lbf @ 150 mph) at −21% less drag (Cd 0.41 vs 0.54) while holding −209 N downforce at +10° yaw—a 2,565 N lift-to-downforce swing at 120 mph vs 1939! That same discipline carries into daily drivers: the 5.05 m Panamera 971 pulls less drag than a Hyundai Veloster (503 vs 515 N) with just +270 N lift at 120 mph, and the Macan GTS beats the Toyota RAV4 across every wind angle (−3.8% calm, −13.4% @ +20°, −26% broadside).',
+      },
+    ],
+  },
+};
+
 export const CROSS_FLEET_HIGHLIGHTS = [
   {
     badge: '8-for-8 Pickups',
