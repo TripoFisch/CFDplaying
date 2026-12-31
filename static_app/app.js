@@ -18,7 +18,7 @@ import {
   stanceKeyFromConfig,
   stanceLabelFromKey,
   yawLabelFromKey,
-} from './faceted.js?v=18';
+} from './faceted.js?v=19';
 import { analyzeWeightBalanceClient } from './stability_client.js?v=2';
 import { CROSS_FLEET_HIGHLIGHTS, VEHICLE_GUIDE_NOTES } from './vehicles_guide.js?v=2';
 

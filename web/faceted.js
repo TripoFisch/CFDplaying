@@ -1,10 +1,33 @@
 // Shared Faceted Build Configurator & Canonical Naming Engine
 // Used by both live TruckCFD Studio (web/app.js) and the Tripofisch.com Static Explorer.
 
+export const VEHICLE_TYPE_GROUPS = [
+  { id: 'pickup', label: 'Pickup Trucks', icon: '🛻' },
+  { id: 'suv_wagon', label: 'SUVs & Wagons', icon: '🚙' },
+  { id: 'vans', label: 'Vans & Campers', icon: '🚐' },
+  { id: 'car_track', label: 'Cars, Roadsters & Land Speed', icon: '🏎' },
+  { id: 'semi', label: 'Class 8 Semi-Trucks (18-Wheelers)', icon: '🚛' },
+  { id: 'passing', label: 'Passing & Multi-Vehicle Scenarios', icon: '⚡' },
+  { id: 'drafting', label: 'Highway Drafting & Slipstream', icon: '💨' },
+];
+
+export function classifyVehicleType(vid = '', vspec = null) {
+  if (vspec?.vehicle_type) return vspec.vehicle_type;
+  const s = String(vid || '').toLowerCase();
+  if (s.startsWith('drafting_') || s.startsWith('draft_')) return 'drafting';
+  if (s.startsWith('passing_') || s.startsWith('pass_')) return 'passing';
+  if (/^(kenworth_|freightliner_|fl_|kwk)/.test(s)) return 'semi';
+  if (/^(sprinter_|transit_|vw_bus)/.test(s)) return 'vans';
+  if (/^(civic_|elcamino_|caterham_|superfastmatt_|sfm_|porsche_|delorean_|veloster_)/.test(s)) return 'car_track';
+  if (/^(wrangler_|forester_|bronco_|cherokee_|plymouth_|rav4_|willys_|porsche_macan)/.test(s)) return 'suv_wagon';
+  return 'pickup';
+}
+
 export const FACET_GROUPS = [
   { id: 'vehicle', label: 'Vehicle', icon: '🚗', exclusive: true },
+  { id: 'passing_pos', label: 'Passing / Drafting Position', icon: '🏁', exclusive: true },
   { id: 'stance', label: 'Stance (Lift & Tires)', icon: '🛞', exclusive: true },
-  { id: 'covers', label: 'Bed Covers & Campers', icon: '🏕', exclusive: false },
+  { id: 'covers', label: 'Bed Covers, Campers & Trailers', icon: '🏕', exclusive: false },
   { id: 'bed_racks', label: 'Bed Racks', icon: '🧱', exclusive: false },
   { id: 'roof_racks', label: 'Roof Racks & Crossbars', icon: '📏', exclusive: false },
   { id: 'cargo_tents', label: 'Tents, Boxes & Roof Cargo', icon: '⛺', exclusive: false },
@@ -62,6 +85,33 @@ const STOCK_TIRE_BY_VEHICLE = {
   elcamino_1974: '26.0"',
   plymouth_1958: '26.5"',
   plymouth_1950: '27.3"',
+  caterham_r500: '22.8"',
+  kenworth_k100: '41.5" (11R22.5)',
+  freightliner_fla: '41.5" (11R22.5)',
+  freightliner_century: '41.5" (11R22.5)',
+  freightliner_coronado: '41.5" (11R22.5)',
+  freightliner_cascadia: '41.5" (11R22.5)',
+  superfastmatt_sf1: '19.7" Bonneville',
+  sprinter_2006: '29.2" (LT225/75R16)',
+  porsche_356a_speedster: '24.5" (165R15)',
+  porsche_356a_coupe: '24.5" (165R15)',
+  porsche_356b: '24.5" (165R15)',
+  porsche_356c: '24.6" (165R15)',
+  porsche_356_racing: '24.8" Race Slicks',
+  porsche_911: '24.8" (205/55R16)',
+  porsche_type64_1939: '24.4" Vintage Spatted',
+  porsche_911_1964: '24.8" (165HR15)',
+  porsche_911_gt3rs: '27.6"/28.6" Cup 2R',
+  porsche_panamera: '27.6" (275/40R20)',
+  porsche_macan_gts: '29.0" (265/40R21)',
+  porsche_911_rwb: '25.5" Wide Slicks',
+  porsche_904_gts: '23.6" Race Dunlop',
+  porsche_910_1967: '22.0" 13-in Magnesium',
+  porsche_911_rs_1973: '24.6" Fuchs',
+  willys_wagon_1957: '30.1" Vintage Bias',
+  delorean_dmc12: '23.2"/26.1" Staggered',
+  rav4_2018: '28.0" (225/65R17)',
+  veloster_2020: '25.1" (225/40R18)',
 };
 
 export function stockTireLabel(vehicleId = null) {
@@ -209,16 +259,19 @@ export function shortPartName(name = '') {
 
 export function classifyPartFacet(part) {
   const n = (part?.name || '').toLowerCase();
-  if (/tonneau|camper|fiberglass|wildtop|milesrunner|flated|gaia|softopper|toolbox|bed extender/.test(n)) {
+  if (/^pos\s*\d|^gap\s*\d|draft.*\d+\s*ft|passing\s*pos|rear trailer wake|mid-trailer.*suction|cab.*bow[- ]?wave|trailer-to-trailer|cab-to-cab/.test(n)) {
+    return 'passing_pos';
+  }
+  if (/53-ft|semi-trailer|dry van|flatbed trailer|tanker trailer|tonneau|camper|fiberglass|wildtop|milesrunner|flated|gaia|softopper|toolbox|bed extender|soft-top/.test(n)) {
     return 'covers';
   }
-  if (/trukd|vantech|slimline|over-bed/.test(n)) {
+  if (/trukd|vantech|slimline|over-bed|ladder rack/.test(n)) {
     return 'bed_racks';
   }
-  if (/cleaver|roof rails|crossbar|plateau|wingbar|locknload|trailhunter.*roof|roof rack/.test(n)) {
+  if (/cleaver|roof rails|crossbar|plateau|wingbar|locknload|trailhunter.*roof|roof rack|led light bar|moonvisor|fulton.*sun visor|roof.*deflector/.test(n)) {
     return 'roof_racks';
   }
-  if (/rtt|grandtour|motion 3|cargo box|roof basket|awning|gazelle|water tank|tent/.test(n)) {
+  if (/rtt|grandtour|motion 3|cargo box|roof basket|awning|gazelle|water tank|tent|kayak|luggage basket/.test(n)) {
     return 'cargo_tents';
   }
   return 'exterior_hitch';
@@ -228,6 +281,11 @@ const KNOWN_BASE_PART_IDS = new Set([
   '2dba0a5255', 'tacoma2024', 'civic1991', 'wrangler2022', 'forester2017',
   'raptor2022', 'silverado2022', 'gladiator2020', 'bronco1987', 'f150_1987',
   'f350_1987', 'cherokee1984', 'elcamino1974', 'plymouth1958', 'plymouth1950',
+  'caterham2008', 'kwk100_1986', 'fl_fla_1990', 'fl_century_2004', 'fl_coronado_2012', 'fl_cascadia_2016',
+  'sfm_sf1_2025',
+  'pass_rl_fla_base', 'pass_rl_cen_base', 'pass_civ_fla_base',
+  'pass_cat_fla_base', 'pass_f350rv_fla_base', 'pass_fla_cen_base', 'pass_sf1_fla_base',
+  'draft_civ_cen_base', 'draft_rl_cen_base', 'draft_cas_cen_base',
 ]);
 
 export function getRunModPartIds(run, partsById) {
@@ -438,6 +496,7 @@ function shortVehicleTag(vid, vspec = null) {
       kind: 'part',
       group: grp,
       vehicleId: pVid,
+      vehicleType: classifyVehicleType(pVid, vspec),
       vehicleTag: shortTag,
       baseLabel: shortPartName(p.name),
       label: shortPartName(p.name),

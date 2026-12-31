@@ -398,7 +398,7 @@ def main() -> None:
                 dst.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(src, dst)
     faceted_src = REPO_ROOT / "web" / "faceted.js"
-    if faceted_src.exists():
+    if not (args.frontend / "faceted.js").exists() and faceted_src.exists():
         shutil.copy2(faceted_src, out_dir / "faceted.js")
 
     # 2. Compute exact 3D STL centroids & side sail areas for every part (for 100% client-side W&B!)
