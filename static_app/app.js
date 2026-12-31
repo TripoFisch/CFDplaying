@@ -68,7 +68,7 @@ const state = {
   facetSpeed: 'all',
   facetYaw: 'all',
   facetShowAllMatches: false,
-  facetOpenGroups: new Set(['vehicle:pickup', 'vehicle:semi', 'vehicle:passing', 'vehicle:drafting']),
+  facetOpenGroups: new Set(),
   // Mega Chart of Doom (Tab 3)
   mega: {
     vehicle: 'all',
@@ -1726,7 +1726,18 @@ async function refreshV3DScene() {
       }
       if (seq !== v3d.renderSeq) return;
       if (sdata?.rakes) {
-        for (const rkey of activeRakes) {
+        const knownChks = new Set(Array.from(document.querySelectorAll('.v3d-rake-chk')).map(c => c.value));
+        const anyVert = activeRakes.some(k => k.startsWith('rake_v'));
+        const anyHoriz = activeRakes.some(k => k.startsWith('rake_h'));
+        const keysToRender = new Set(activeRakes);
+        for (const rk of Object.keys(sdata.rakes)) {
+          if (knownChks.has(rk)) continue;
+          const isVertCustom = rk.startsWith('rake_v') || rk.endsWith('_gap_v');
+          if ((isVertCustom && anyVert) || (!isVertCustom && anyHoriz)) {
+            keysToRender.add(rk);
+          }
+        }
+        for (const rkey of keysToRender) {
           const rake = sdata.rakes[rkey];
           if (!rake?.lines) continue;
           for (const ln of rake.lines) {

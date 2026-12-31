@@ -41,7 +41,7 @@ def _classify_multi_rig(meta: dict[str, Any]) -> tuple[bool, bool, list[dict[str
     W = float(bmax[1] - bmin[1])
     tag_str = " ".join(f"{p.get('id','')} {p.get('slug','')} {p.get('name','')}".lower() for p in parts)
     is_drafting = ("draft" in tag_str) or ("platoon" in tag_str) or (L > 25.0 and W <= 3.8)
-    is_passing = (not is_drafting) and (("pass_" in tag_str or "passing_" in tag_str) or (W > 4.2 and L < 28.0))
+    is_passing = (not is_drafting) and (("pass_" in tag_str or "passing_" in tag_str) or (len(parts) >= 2 and W > 4.2 and L < 28.0))
     # Sort distinct vehicles in convoy order (frontmost X_min first)
     ordered = sorted(parts, key=lambda p: float(p["bounds_min"][0]))
     return is_drafting, is_passing, ordered
@@ -326,11 +326,11 @@ def compute_smoke_rakes(meta: dict[str, Any]) -> dict[str, dict[str, Any]]:
             "rake_v5_car_right": {"label": f"V5: Passing Car Truck-Side Door (Y=+{y_car_in:.2f}m)", "start": [x_lead, y_car_in, 0.15], "end": [x_lead, y_car_in, z_hi_car], "n_points": 24},
             "rake_v6_car_cl": {"label": f"V6: Passing Car Centerline (Y=+{y_car_cl:.2f}m)", "start": [x_lead, y_car_cl, 0.15], "end": [x_lead, y_car_cl, z_hi_car], "n_points": 24},
             "rake_v7_car_outer": {"label": f"V7: Passing Car Outer Edge (Y=+{y_car_out:.2f}m)", "start": [x_lead, y_car_out, 0.15], "end": [x_lead, y_car_out, z_hi_car], "n_points": 20},
-            "rake_v8_mid_gap_curtain": {"label": "V8: Mid-Rig Venturi Gap Vertical Curtain", "start": [x_mid, 1.95, 0.20], "end": [x_mid, 1.95, z_hi_semi], "n_points": 24, "direction": "both"},
-            "rake_v9_rear_gap_wake": {"label": "V9: Rear Trailer-Corner Vertical Wake Curtain", "start": [x_wake, 1.45, 0.25], "end": [x_wake, 1.45, z_hi_semi], "n_points": 24, "direction": "both"},
+            "rake_v8_mid_gap_curtain": {"label": "V8: Mid-Rig Venturi Gap Vertical Curtain", "start": [x_mid, 1.95, 0.20], "end": [x_mid, 1.95, z_hi_semi], "n_points": 24, "direction": "bidirectional"},
+            "rake_v9_rear_gap_wake": {"label": "V9: Rear Trailer-Corner Vertical Wake Curtain", "start": [x_wake, 1.45, 0.25], "end": [x_wake, 1.45, z_hi_semi], "n_points": 24, "direction": "bidirectional"},
             "rake_h1_car_bow": {"label": "H1: Car-Height Horizontal Bow Wave (Z=0.85m)", "start": [x_lead, -1.2, 0.85], "end": [x_lead, round(float(bmax[1]) + 0.4, 3), 0.85], "n_points": 26},
             "rake_h2_mid_trailer": {"label": "H2: Mid-Trailer Horizontal Shear (Z=2.10m)", "start": [x_lead, -1.2, 2.10], "end": [x_lead, round(float(bmax[1]) + 0.4, 3), 2.10], "n_points": 22},
-            "rake_h4_bed": {"label": "H3: Rear Trailer Wake Vortex (Z=2.0m)", "start": [x_wake, -1.3, 2.0], "end": [x_wake, round(float(bmax[1]), 3), 2.0], "n_points": 22, "direction": "both"},
+            "rake_h4_bed": {"label": "H3: Rear Trailer Wake Vortex (Z=2.0m)", "start": [x_wake, -1.3, 2.0], "end": [x_wake, round(float(bmax[1]), 3), 2.0], "n_points": 22, "direction": "bidirectional"},
         }
 
     if is_drafting:
@@ -382,26 +382,26 @@ def compute_smoke_rakes(meta: dict[str, Any]) -> dict[str, dict[str, Any]]:
                     "label": f"G{gnum}a: Truck {gnum} Rear Roof-Lip Shear (X={xa_rear:.1f}m)",
                     "start": [round(xa_rear, 3), round(yg_mid - 1.25, 3), z_lip],
                     "end": [round(xa_rear, 3), round(yg_mid + 1.25, 3), z_lip],
-                    "n_points": 22, "direction": "both",
+                    "n_points": 22, "direction": "bidirectional",
                 }
                 rakes_out[f"rake_d{gnum}_gap_v"] = {
                     "label": f"G{gnum}b: Gap {gnum} Centerline Vortex Curtain (X={xg_mid:.1f}m)",
                     "start": [xg_mid, yg_mid, 0.20],
                     "end": [xg_mid, yg_mid, 4.15],
-                    "n_points": 28, "direction": "both",
+                    "n_points": 28, "direction": "bidirectional",
                 }
                 rakes_out[f"rake_d{gnum}_gap_h"] = {
                     "label": f"G{gnum}c: Gap {gnum} Horizontal Wake Sheet (X={xg_mid:.1f}m, Z=1.35m)",
                     "start": [xg_mid, round(yg_mid - 1.45, 3), 1.35],
                     "end": [xg_mid, round(yg_mid + 1.45, 3), 1.35],
-                    "n_points": 24, "direction": "both",
+                    "n_points": 24, "direction": "bidirectional",
                 }
 
         rakes_out["rake_h4_bed"] = {
             "label": f"W1: Final Trailing Wake Behind Tail Vehicle (X={x_wake:.1f}m)",
             "start": [x_wake, round(y_last_c - 1.40, 3), 1.85],
             "end": [x_wake, round(y_last_c + 1.40, 3), 1.85],
-            "n_points": 24, "direction": "both",
+            "n_points": 24, "direction": "bidirectional",
         }
         return rakes_out
 
@@ -482,9 +482,9 @@ def compute_smoke_rakes(meta: dict[str, Any]) -> dict[str, dict[str, Any]]:
                 "n_points": 20,
             },
             "rake_h4_bed": {
-                "label": "H6: Pickup Bed Vortex & Vantech Wake (Z=1.45m)",
-                "start": [3.58, -0.76, 1.45],
-                "end": [3.58, 0.76, 1.45],
+                "label": "H6: Pickup Bed / Rear Wake Vortex",
+                "start": [round(float(bmin[0]) + (0.72 * L if L > 5.7 else 0.67 * L), 3), -round(0.38 * W, 3), round(max(1.45, 0.78 * H), 3)],
+                "end": [round(float(bmin[0]) + (0.72 * L if L > 5.7 else 0.67 * L), 3), round(0.38 * W, 3), round(max(1.45, 0.78 * H), 3)],
                 "n_points": 18,
             },
         }
@@ -513,7 +513,7 @@ def compute_smoke_rakes(meta: dict[str, Any]) -> dict[str, dict[str, Any]]:
         z_wake = round(0.52 * H, 3)
         y_wake = round(0.45 * W, 3)
         h6_label = f"H6: Rear Trailer Wake Vortex (X={x_wake:.1f}m, Z={z_wake:.2f}m)"
-        h6_dir = "both"
+        h6_dir = "bidirectional"
     elif H > 2.35:
         x_wake = round(float(bmin[0]) + 0.68 * L, 3)
         z_wake = round(0.52 * H, 3)
