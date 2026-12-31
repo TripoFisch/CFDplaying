@@ -405,7 +405,42 @@ def compute_smoke_rakes(meta: dict[str, Any]) -> dict[str, dict[str, Any]]:
         }
         return rakes_out
 
+    tag_str_all = " ".join(
+        f"{p.get('id','')} {p.get('slug','')} {p.get('name','')}".lower()
+        for p in (meta.get("parts") or [])
+    )
+    is_pickup_body = any(k in tag_str_all for k in (
+        "ridgeline", "tacoma", "raptor", "silverado", "gladiator",
+        "f150", "f-150", "f350", "f-350", "el_camino", "el camino", "pickup",
+    ))
+    has_closed_topper = any(k in tag_str_all for k in (
+        "camper", "topper", "shell", "softopper", "wildtop", "are/leer", "cabover rv",
+    ))
+    is_open_pickup = is_pickup_body and (not has_closed_topper)
+    is_sprinter_or_van = ("sprinter" in tag_str_all) or ("van" in tag_str_all and L < 9.0)
+
     if not use_scaled:
+        if is_open_pickup:
+            x_bed = round(float(bmin[0]) + (0.72 * L if L > 5.7 else 0.67 * L), 3)
+            z_bed = round(max(1.05, 0.76 * H) if H < 1.55 else max(1.45, 0.78 * H), 3)
+            bed_rake = {
+                "label": f"H6: Pickup Bed Vortex (X={x_bed:.2f}m, Z={z_bed:.2f}m)",
+                "start": [x_bed, -round(0.38 * W, 3), z_bed],
+                "end": [x_bed, round(0.38 * W, 3), z_bed],
+                "n_points": 18,
+            }
+        else:
+            x_tail = round(float(bmax[0]) + 0.18, 3)
+            z_tail = round(0.55 * H, 3)
+            y_tail = round(0.42 * W, 3)
+            cy_ns = round(0.5 * (float(bmin[1]) + float(bmax[1])), 3)
+            bed_rake = {
+                "label": f"H6: Rear Tailgate / Bumper Wake Vortex (X={x_tail:.2f}m, Z={z_tail:.2f}m)",
+                "start": [x_tail, round(cy_ns - y_tail, 3), z_tail],
+                "end": [x_tail, round(cy_ns + y_tail, 3), z_tail],
+                "n_points": 20,
+                "direction": "bidirectional",
+            }
         return {
             # 7 Full-Height Vertical Smoke Curtains (Ground Z=0.12m -> Above Roof Box Z=2.28m, ahead of front bumper)
             "rake_v1_driver_outer": {
@@ -481,12 +516,7 @@ def compute_smoke_rakes(meta: dict[str, Any]) -> dict[str, dict[str, Any]]:
                 "end": [-0.55, 0.95, 1.44],
                 "n_points": 20,
             },
-            "rake_h4_bed": {
-                "label": "H6: Pickup Bed / Rear Wake Vortex",
-                "start": [round(float(bmin[0]) + (0.72 * L if L > 5.7 else 0.67 * L), 3), -round(0.38 * W, 3), round(max(1.45, 0.78 * H), 3)],
-                "end": [round(float(bmin[0]) + (0.72 * L if L > 5.7 else 0.67 * L), 3), round(0.38 * W, 3), round(max(1.45, 0.78 * H), 3)],
-                "n_points": 18,
-            },
+            "rake_h4_bed": bed_rake,
         }
 
     # Proportionally scaled rakes for Class 8 semis (bobtail or 53' trailer) & compact track cars
@@ -507,25 +537,26 @@ def compute_smoke_rakes(meta: dict[str, Any]) -> dict[str, dict[str, Any]]:
 
     # H6 Wake / Bed Rake:
     # - For 18-wheelers with trailer (L > 10m): start right behind the back of the trailer in the middle!
-    # - For bobtail tractors or short cars: start behind cab / cockpit in the middle wake zone.
+    # - For bobtail semi tractors (H > 2.35m and NOT a closed van like Sprinter): start behind cab / fifth-wheel.
+    # - For all closed-roof cars, Porsches, Sprinter vans & track cars: start right behind the rear bumper/tailgate!
     if L > 10.0:
         x_wake = round(float(bmax[0]) + 0.18, 3)
         z_wake = round(0.52 * H, 3)
         y_wake = round(0.45 * W, 3)
         h6_label = f"H6: Rear Trailer Wake Vortex (X={x_wake:.1f}m, Z={z_wake:.2f}m)"
         h6_dir = "bidirectional"
-    elif H > 2.35:
+    elif H > 2.35 and not is_sprinter_or_van:
         x_wake = round(float(bmin[0]) + 0.68 * L, 3)
         z_wake = round(0.52 * H, 3)
         y_wake = round(0.42 * W, 3)
         h6_label = f"H6: Behind-Cab / Fifth-Wheel Wake (Z={z_wake:.2f}m)"
         h6_dir = "forward"
     else:
-        x_wake = round(float(bmin[0]) + 0.68 * L, 3)
-        z_wake = round(0.72 * H, 3)
+        x_wake = round(float(bmax[0]) + 0.18, 3)
+        z_wake = round(0.55 * H, 3)
         y_wake = round(0.42 * W, 3)
-        h6_label = f"H6: Rear Cockpit / Tail Wake (Z={z_wake:.2f}m)"
-        h6_dir = "forward"
+        h6_label = f"H6: Rear Bumper / Tail Wake Vortex (X={x_wake:.2f}m, Z={z_wake:.2f}m)"
+        h6_dir = "bidirectional"
 
     return {
         "rake_v1_driver_outer": {

@@ -150,7 +150,7 @@ class CFDJobRunner:
             mf.flush()
 
             proc = subprocess.Popen(
-                ["bash", "-lc", full_cmd],
+                ["nice", "-n", "19", "ionice", "-c", "3", "bash", "-lc", full_cmd],
                 stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT,
                 text=True,
