@@ -2,31 +2,189 @@
 // Used by both live TruckCFD Studio (web/app.js) and the Tripofisch.com Static Explorer.
 
 export const VEHICLE_TYPE_GROUPS = [
-  { id: 'pickup', label: 'Pickup Trucks', icon: '🛻' },
-  { id: 'suv_wagon', label: 'SUVs & Wagons', icon: '🚙' },
-  { id: 'vans', label: 'Vans & Campers', icon: '🚐' },
-  { id: 'porsche', label: 'Porsche (1939–2024)', icon: '🏁' },
-  { id: 'car_track', label: 'Cars, Roadsters & Land Speed', icon: '🏎' },
-  { id: 'semi', label: 'Class 8 Semi-Trucks (18-Wheelers)', icon: '🚛' },
-  { id: 'passing', label: 'Passing & Multi-Vehicle Scenarios', icon: '⚡' },
-  { id: 'drafting', label: 'Highway Drafting & Slipstream', icon: '💨' },
+  { id: 'pickup', label: 'Pickup Trucks', icon: '🛻', groupByMake: true },
+  { id: 'suv_wagon', label: 'SUVs & Wagons', icon: '🚙', groupByMake: true },
+  { id: 'vans', label: 'Vans, Buses & Campers', icon: '🚐', groupByMake: true },
+  { id: 'car_street', label: 'Street Cars & Classics', icon: '🚗', groupByMake: true },
+  { id: 'race_concept', label: 'Race, Concept & Land Speed', icon: '🏎', groupByMake: true },
+  { id: 'three_wheeler', label: '3-Wheelers & Microcars', icon: '🛺', groupByMake: true },
+  { id: 'fire_emergency', label: 'Fire Trucks, Hearses & Specialty', icon: '🚒', groupByMake: true },
+  { id: 'commercial', label: 'Commercial & Semi-Trucks', icon: '🚛', groupByMake: true },
+  { id: 'passing', label: 'Passing & Multi-Vehicle Scenarios', icon: '⚡', groupByMake: false },
+  { id: 'drafting', label: 'Highway Drafting & Slipstream', icon: '💨', groupByMake: false },
 ];
+
+const THREE_WHEELER_IDS = new Set([
+  'brutsch_mopetta_1957',
+  'peel_p50_1963',
+  'peel_trident_1965',
+  'allard_clipper_1954',
+  'bond_bug_700e_1971',
+  'dymaxion_1933',
+  'inter_175a_1955',
+]);
+
+const FIRE_EMERGENCY_IDS = new Set([
+  'american_lafrance_1941',
+  'american_lafrance_ford_1939',
+  'horch_853_firetruck_1941',
+  'cadillac_hearse_1960',
+  'packard_1508_hearse_1937',
+  'peugeot_104_kickers_1989',
+  'renault_bic_tdf_1953',
+]);
+
+const RACE_CONCEPT_IDS = new Set([
+  'caterham_r500',
+  'superfastmatt_sf1',
+  'ferrari_512s_modulo_1970',
+  'gm_firebird_i_1954',
+  'packard_predictor_1956',
+  'auto_union_rekordwagen_1937',
+  'mercedes_540k_streamliner_1938',
+  'mercedes_w196_monoposto_1954',
+  'mercedes_w196_monza_1955',
+  'mercedes_300slr_1955',
+  'mercedes_300slr_uhlenhaut_1955',
+  'porsche_356_racing',
+  'porsche_904_gts',
+  'porsche_910_1967',
+  'porsche_917k_1971',
+  'porsche_911_rwb',
+  'porsche_911_gt3rs',
+]);
+
+const SUV_WAGON_IDS = new Set([
+  'porsche_macan_gts',
+  'buick_super_wagon_1948',
+  'buick_caballero_wagon_1958',
+  'chevy_nomad_1955',
+  'dodge_polara_wagon_1961',
+  'ford_wagon_1949',
+  'ford_woodie_1937',
+  'mercury_commuter_1957',
+  'oldsmobile_fiesta_wagon_1958',
+  'peugeot_404_break_1965',
+  'peugeot_504_dangel_1982',
+  'pontiac_safari_wagon_1957',
+  'citroen_ami8_break_1974',
+  'kaiser_jeepster_1966',
+  'willys_wagon_1948',
+]);
+
+const VANS_IDS = new Set([
+  'sprinter_2006',
+  'executive_flagship_1952',
+  'holiday_house_camper_1961',
+  'mercedes_o321h_bus_1954',
+  'saab_92h_motorhome_1963',
+  'vw_samba_t1_1959',
+]);
+
+const COMMERCIAL_IDS = new Set([
+  'kenworth_k100',
+  'freightliner_fla',
+  'freightliner_century',
+  'freightliner_coronado',
+  'freightliner_cascadia',
+  'white_labatts_streamliner_1947',
+]);
+
+const PICKUP_IDS = new Set([
+  'ridgeline_mk2',
+  'tacoma_2024',
+  'raptor_2022',
+  'silverado_2022',
+  'gladiator_2020',
+  'f150_1987',
+  'f350_1987',
+  'elcamino_1974',
+  'ford_f100_1939',
+  'willys_pickup_1950',
+  'willys_fc170_1957',
+]);
 
 export function classifyVehicleType(vid = '', vspec = null) {
   const s = String(vid || '').toLowerCase();
   if (s.startsWith('drafting_') || s.startsWith('draft_')) return 'drafting';
   if (s.startsWith('passing_') || s.startsWith('pass_')) return 'passing';
-  if (s.startsWith('porsche_') || s.includes('porsche')) return 'porsche';
-  if (vspec?.vehicle_type) return vspec.vehicle_type;
-  if (/^(kenworth_|freightliner_|fl_|kwk)/.test(s)) return 'semi';
-  if (/^(sprinter_|transit_|vw_bus)/.test(s)) return 'vans';
-  if (/^(civic_|elcamino_|caterham_|superfastmatt_|sfm_|delorean_|veloster_)/.test(s)) return 'car_track';
-  if (/^(wrangler_|forester_|bronco_|cherokee_|plymouth_|rav4_|willys_)/.test(s)) return 'suv_wagon';
+  if (THREE_WHEELER_IDS.has(s) || /^(peel_|brutsch_|bond_bug|allard_clipper|dymaxion|inter_175)/.test(s)) return 'three_wheeler';
+  if (FIRE_EMERGENCY_IDS.has(s) || /firetruck|fire_truck|_hearse|american_lafrance|kickers|bic_tdf/.test(s)) return 'fire_emergency';
+  if (RACE_CONCEPT_IDS.has(s) || /(_racing|_rwb|_gt3rs|_904_|_910_|_917k|firebird|modulo|predictor|caterham|superfastmatt|sfm_|rekordwagen|w196|300slr|540k_streamliner)/.test(s)) return 'race_concept';
+  if (COMMERCIAL_IDS.has(s) || /^(kenworth_|freightliner_|fl_|kwk|white_labatts)/.test(s)) return 'commercial';
+  if (VANS_IDS.has(s) || /^(sprinter_|transit_|vw_samba|mercedes_o321|executive_flagship|holiday_house|saab_92h)/.test(s)) return 'vans';
+  if (PICKUP_IDS.has(s)) return 'pickup';
+  if (SUV_WAGON_IDS.has(s) || /^(wrangler_|forester_|bronco_|cherokee_|plymouth_|rav4_|willys_wagon|kaiser_jeepster|citroen_ami8)/.test(s) || /_wagon|_break_|_woodie|_dangel/.test(s)) return 'suv_wagon';
+  if (s.startsWith('porsche_') || s.includes('porsche')) return 'car_street';
+  const vt = vspec?.vehicle_type;
+  if (vt === 'semi') return 'commercial';
+  if (vt === 'car_track' || vt === 'porsche') return 'car_street';
+  if (vt && VEHICLE_TYPE_GROUPS.some(g => g.id === vt)) return vt;
+  if (/^(civic_|delorean_|veloster_|buick_|cadillac_|chevy_|citroen_|delahaye_|desoto_|dodge_|ferrari_|ford_staff|hudson_|lincoln_|mercedes_170|mercury_|oldsmobile_|panhard_|peugeot_|pontiac_|triumph_|tucker_|vw_kdf)/.test(s)) return 'car_street';
   return 'pickup';
+}
+
+export function classifyVehicleMake(vid = '', vspec = null) {
+  if (vspec?.make) return String(vspec.make);
+  const s = String(vid || '').toLowerCase();
+  const nm = String(vspec?.name || vspec?.short_name || '').toLowerCase();
+  if (s.startsWith('passing_') || s.startsWith('pass_')) return 'Passing Scenarios';
+  if (s.startsWith('drafting_') || s.startsWith('draft_')) return 'Highway Drafting';
+  if (/^(allard_)/.test(s) || nm.includes('allard')) return 'Allard';
+  if (/^(american_lafrance)/.test(s) || nm.includes('lafrance')) return 'American LaFrance';
+  if (/^(auto_union)/.test(s) || nm.includes('auto union')) return 'Auto Union';
+  if (/^(bond_)/.test(s) || nm.includes('bond bug')) return 'Bond';
+  if (/^(brutsch_)/.test(s) || nm.includes('brütsch') || nm.includes('brutsch')) return 'Brütsch';
+  if (/^(buick_)/.test(s) || nm.includes('buick')) return 'Buick';
+  if (/^(cadillac_)/.test(s) || nm.includes('cadillac')) return 'Cadillac';
+  if (/^(caterham_)/.test(s) || nm.includes('caterham')) return 'Caterham';
+  if (/^(silverado_|elcamino_|chevy_|chevrolet_)/.test(s) || nm.includes('chevrolet') || nm.includes('chevy')) return 'Chevrolet';
+  if (/^(citroen_)/.test(s) || nm.includes('citroën') || nm.includes('citroen')) return 'Citroën';
+  if (/^(delahaye_)/.test(s) || nm.includes('delahaye')) return 'Delahaye';
+  if (/^(delorean_)/.test(s) || nm.includes('delorean')) return 'DeLorean';
+  if (/^(desoto_)/.test(s) || nm.includes('desoto')) return 'DeSoto';
+  if (/^(dodge_)/.test(s) || nm.includes('dodge')) return 'Dodge';
+  if (/^(dymaxion_)/.test(s) || nm.includes('dymaxion')) return 'Dymaxion';
+  if (/^(executive_)/.test(s) || nm.includes('executive flagship')) return 'Executive';
+  if (/^(ferrari_)/.test(s) || nm.includes('ferrari')) return 'Ferrari';
+  if (/^(raptor_|bronco_|f150_|f350_|ford_)/.test(s) || nm.includes('ford')) return 'Ford';
+  if (/^(freightliner_|fl_)/.test(s) || nm.includes('freightliner')) return 'Freightliner';
+  if (/^(gm_)/.test(s) || nm.includes('gm firebird')) return 'GM Concept';
+  if (/^(holiday_house)/.test(s) || nm.includes('holiday house')) return 'Holiday House';
+  if (/^(ridgeline_|civic_|honda_)/.test(s) || nm.includes('honda')) return 'Honda';
+  if (/^(horch_)/.test(s) || nm.includes('horch')) return 'Horch';
+  if (/^(hudson_)/.test(s) || nm.includes('hudson')) return 'Hudson';
+  if (/^(veloster_|hyundai_)/.test(s) || nm.includes('hyundai')) return 'Hyundai';
+  if (/^(inter_)/.test(s) || nm.includes('inter 175')) return 'Inter';
+  if (/^(wrangler_|gladiator_|cherokee_|jeep_|kaiser_jeepster)/.test(s) || nm.includes('jeep')) return 'Jeep';
+  if (/^(kenworth_|kwk)/.test(s) || nm.includes('kenworth')) return 'Kenworth';
+  if (/^(lincoln_)/.test(s) || nm.includes('lincoln')) return 'Lincoln';
+  if (/^(sprinter_|mercedes_)/.test(s) || nm.includes('mercedes') || nm.includes('sprinter')) return 'Mercedes-Benz';
+  if (/^(mercury_)/.test(s) || nm.includes('mercury')) return 'Mercury';
+  if (/^(oldsmobile_)/.test(s) || nm.includes('oldsmobile') || nm.includes('olds ')) return 'Oldsmobile';
+  if (/^(packard_)/.test(s) || nm.includes('packard')) return 'Packard';
+  if (/^(panhard_)/.test(s) || nm.includes('panhard')) return 'Panhard';
+  if (/^(peel_)/.test(s) || nm.includes('peel ')) return 'Peel';
+  if (/^(peugeot_)/.test(s) || nm.includes('peugeot')) return 'Peugeot';
+  if (/^(plymouth_)/.test(s) || nm.includes('plymouth')) return 'Plymouth';
+  if (/^(pontiac_)/.test(s) || nm.includes('pontiac')) return 'Pontiac';
+  if (/^(porsche_)/.test(s) || nm.includes('porsche')) return 'Porsche';
+  if (/^(renault_)/.test(s) || nm.includes('renault')) return 'Renault';
+  if (/^(saab_)/.test(s) || nm.includes('saab')) return 'Saab';
+  if (/^(forester_|subaru_)/.test(s) || nm.includes('subaru')) return 'Subaru';
+  if (/^(superfastmatt_|sfm_)/.test(s) || nm.includes('superfastmatt')) return 'SuperFastMatt';
+  if (/^(tacoma_|rav4_|toyota_)/.test(s) || nm.includes('toyota')) return 'Toyota';
+  if (/^(triumph_)/.test(s) || nm.includes('triumph')) return 'Triumph';
+  if (/^(tucker_)/.test(s) || nm.includes('tucker')) return 'Tucker';
+  if (/^(vw_)/.test(s) || nm.includes('volkswagen') || nm.includes('vw ') || nm.includes('kdf-wagen')) return 'Volkswagen';
+  if (/^(white_)/.test(s) || nm.includes('white coe') || nm.includes('labatt')) return 'White';
+  if (/^(willys_)/.test(s) || nm.includes('willys')) return 'Willys';
+  return 'Other';
 }
 
 export const FACET_GROUPS = [
   { id: 'vehicle', label: 'Vehicle', icon: '🚗', exclusive: true },
+  { id: 'make', label: 'Maker / Brand', icon: '🏭', exclusive: true },
   { id: 'passing_pos', label: 'Passing / Drafting Position', icon: '🏁', exclusive: true },
   { id: 'stance', label: 'Stance (Lift & Tires)', icon: '🛞', exclusive: true },
   { id: 'covers', label: 'Bed Covers, Campers & Trailers', icon: '🏕', exclusive: false },
@@ -114,6 +272,86 @@ const STOCK_TIRE_BY_VEHICLE = {
   delorean_dmc12: '23.2"/26.1" Staggered',
   rav4_2018: '28.0" (225/65R17)',
   veloster_2020: '25.1" (225/40R18)',
+  allard_clipper_1954: '16.5"',
+  bond_bug_700e_1971: '18.9"',
+  dymaxion_1933: '28.3"',
+  inter_175a_1955: '16.5"',
+  auto_union_rekordwagen_1937: '28.3"',
+  mercedes_540k_streamliner_1938: '29.1"',
+  mercedes_w196_monoposto_1954: '26.4"',
+  mercedes_w196_monza_1955: '26.4"',
+  mercedes_300slr_1955: '26.4"',
+  mercedes_300slr_uhlenhaut_1955: '26.4"',
+  american_lafrance_ford_1939: '34.6"',
+  horch_853_firetruck_1941: '29.9"',
+  packard_1508_hearse_1937: '30.7"',
+  peugeot_104_kickers_1989: '22.0"',
+  renault_bic_tdf_1953: '29.9"',
+  white_labatts_streamliner_1947: '38.6"',
+  saab_92h_motorhome_1963: '24.4"',
+  ford_f100_1939: '29.1"',
+  willys_pickup_1950: '30.7"',
+  willys_fc170_1957: '30.7"',
+  citroen_ami8_break_1974: '22.0"',
+  ford_woodie_1937: '28.3"',
+  kaiser_jeepster_1966: '28.3"',
+  peugeot_504_dangel_1982: '28.3"',
+  willys_wagon_1948: '29.9"',
+  cadillac_series75_1942: '29.9"',
+  chevy_corvette_c3_1969: '26.8"',
+  citroen_traction_1953: '26.8"',
+  citroen_cx_1974: '24.8"',
+  delahaye_175s_1949: '28.3"',
+  ferrari_250gt_cal_1958: '26.4"',
+  vw_kdf_beetle_1938: '25.2"',
+  mercedes_170s_1950: '27.6"',
+  mercury_cougar_1970: '26.4"',
+  panhard_dynamic_1937: '27.6"',
+  peugeot_203_cabriolet_1952: '25.6"',
+  peugeot_203_berline_1956: '25.6"',
+  peugeot_504_coupe_1976: '25.2"',
+  triumph_tr2_1954: '24.0"',
+  american_lafrance_1941: '36.2"',
+  ferrari_512s_modulo_1970: '25.2"',
+  gm_firebird_i_1954: '25.6"',
+  packard_predictor_1956: '28.3"',
+  executive_flagship_1952: '37.4"',
+  holiday_house_camper_1961: '26.8"',
+  mercedes_o321h_bus_1954: '37.8"',
+  vw_samba_t1_1959: '25.2"',
+  buick_super_wagon_1948: '29.1"',
+  buick_caballero_wagon_1958: '28.3"',
+  cadillac_hearse_1960: '29.5"',
+  chevy_nomad_1955: '27.6"',
+  dodge_polara_wagon_1961: '28.0"',
+  ford_wagon_1949: '27.6"',
+  mercury_commuter_1957: '28.3"',
+  oldsmobile_fiesta_wagon_1958: '28.3"',
+  peugeot_404_break_1965: '25.6"',
+  pontiac_safari_wagon_1957: '28.0"',
+  brutsch_mopetta_1957: '25.6"',
+  buick_roadmaster_1948: '25.6"',
+  cadillac_type57_1918: '33.9"',
+  cadillac_series61_1941: '29.1"',
+  cadillac_series75_1953: '29.9"',
+  cadillac_eldorado_1959: '28.7"',
+  cadillac_deville_1960: '28.7"',
+  chevy_impala_1959: '28.0"',
+  chevy_impala_1960: '28.0"',
+  citroen_ds23_1973: '25.6"',
+  desoto_firedome_1959: '28.0"',
+  dodge_lancer_1957: '28.0"',
+  ford_staff_car_1942: '28.0"',
+  hudson_hornet_1952: '28.3"',
+  lincoln_zephyr_1937: '28.7"',
+  lincoln_presidential_1950: '29.9"',
+  oldsmobile_88_1959: '28.3"',
+  oldsmobile_toronado_1966: '28.3"',
+  peel_p50_1963: '14.2"',
+  peel_trident_1965: '15.0"',
+  peugeot_404_berline_1964: '25.2"',
+  pontiac_catalina_1960: '28.3"',
+  tucker_torpedo_1948: '29.1"',
 };
 
 export function stockTireLabel(vehicleId = null) {
@@ -288,6 +526,8 @@ const KNOWN_BASE_PART_IDS = new Set([
   'pass_rl_fla_base', 'pass_rl_cen_base', 'pass_civ_fla_base',
   'pass_cat_fla_base', 'pass_f350rv_fla_base', 'pass_fla_cen_base', 'pass_sf1_fla_base',
   'draft_civ_cen_base', 'draft_rl_cen_base', 'draft_cas_cen_base',
+  'cadillac_series75_1942', 'chevy_corvette_c3_1969', 'citroen_traction_1953', 'citroen_cx_1974', 'delahaye_175s_1949', 'ferrari_250gt_cal_1958', 'vw_kdf_beetle_1938', 'mercedes_170s_1950', 'mercury_cougar_1970', 'panhard_dynamic_1937', 'peugeot_203_cabriolet_1952', 'peugeot_203_berline_1956', 'peugeot_504_coupe_1976', 'triumph_tr2_1954',
+  'brutsch_mopetta_1957', 'buick_roadmaster_1948', 'cadillac_type57_1918', 'cadillac_series61_1941', 'cadillac_series75_1953', 'cadillac_eldorado_1959', 'cadillac_deville_1960', 'chevy_impala_1959', 'chevy_impala_1960', 'citroen_ds23_1973', 'desoto_firedome_1959', 'dodge_lancer_1957', 'ford_staff_car_1942', 'hudson_hornet_1952', 'lincoln_zephyr_1937', 'lincoln_presidential_1950', 'oldsmobile_88_1959', 'oldsmobile_toronado_1966', 'peel_p50_1963', 'peel_trident_1965', 'peugeot_404_berline_1964', 'pontiac_catalina_1960', 'tucker_torpedo_1948',
 ]);
 
 export function getRunModPartIds(run, partsById) {
@@ -361,6 +601,7 @@ export function buildFacetIndex(completedRuns, parts, vehicles = null) {
       const pInfo = presetInfo(r.preset);
       const vehicleId = r.vehicle_id || r.config?.vehicle_id || 'ridgeline_mk2';
       const vspec = vehMap.get(vehicleId);
+      const vehicleMake = classifyVehicleMake(vehicleId, vspec);
       const yawDeg = Math.round((parseFloat(r.config?.yaw_deg || 0) || 0) * 10) / 10;
       const speedMph = Math.round(parseFloat(r.config?.speed_mph || 70) || 70);
       const speedKey = speedKeyFromConfig(r.config);
@@ -370,6 +611,7 @@ export function buildFacetIndex(completedRuns, parts, vehicles = null) {
         run: r,
         id: r.id,
         vehicleId,
+        vehicleMake,
         vehicleLabel: vspec?.short_name || vspec?.name || vehicleId,
         modIds,
         modSet: new Set(modIds),
@@ -451,9 +693,26 @@ export function buildFacetIndex(completedRuns, parts, vehicles = null) {
     id: v.id,
     kind: 'vehicle',
     group: 'vehicle',
+    make: classifyVehicleMake(v.id, v),
     label: v.short_name || v.name,
     fullName: v.name || v.short_name,
   }));
+
+  // Collect canonical Makers/Brands alphabetically (excluding Passing/Drafting scenario pseudo-makes)
+  const makeSet = new Set();
+  for (const v of vehiclesList) {
+    const mk = classifyVehicleMake(v.id, v);
+    if (mk && mk !== 'Passing Scenarios' && mk !== 'Highway Drafting' && mk !== 'Other') makeSet.add(mk);
+  }
+  const makeOptions = Array.from(makeSet)
+    .sort((a, b) => a.localeCompare(b))
+    .map(mk => ({
+      id: mk,
+      kind: 'make',
+      group: 'make',
+      label: mk,
+      fullName: mk,
+    }));
 
   // Collect all stances present in completed runs (stock always first)
   const distinctVehs = new Set(records.map(r => r.vehicleId));
@@ -473,6 +732,7 @@ export function buildFacetIndex(completedRuns, parts, vehicles = null) {
   // Collect all mod parts grouped into the 5 accessory column boxes
   const groupBuckets = new Map(FACET_GROUPS.map(g => [g.id, []]));
   groupBuckets.set('vehicle', vehicleOptions);
+  groupBuckets.set('make', makeOptions);
   groupBuckets.set('stance', stanceOptions);
 
 function shortVehicleTag(vid, vspec = null) {
@@ -498,6 +758,7 @@ function shortVehicleTag(vid, vspec = null) {
       kind: 'part',
       group: grp,
       vehicleId: pVid,
+      vehicleMake: classifyVehicleMake(pVid, vspec),
       vehicleType: classifyVehicleType(pVid, vspec),
       vehicleTag: shortTag,
       baseLabel: shortPartName(p.name),
@@ -507,7 +768,7 @@ function shortVehicleTag(vid, vspec = null) {
     });
   }
   for (const g of FACET_GROUPS) {
-    if (g.id === 'stance' || g.id === 'vehicle') continue;
+    if (g.id === 'stance' || g.id === 'vehicle' || g.id === 'make') continue;
     const list = groupBuckets.get(g.id);
     list.sort((a, b) => a.baseLabel.localeCompare(b.baseLabel) || (a.vehicleTag || '').localeCompare(b.vehicleTag || ''));
   }
@@ -526,6 +787,7 @@ function shortVehicleTag(vid, vspec = null) {
  */
 export function evaluateFacetState(index, {
   selectedVehicle = null,
+  selectedMake = null,
   selectedStance = null,
   selectedPartIds = new Set(),
   tierFilter = 'all',
@@ -537,7 +799,8 @@ export function evaluateFacetState(index, {
     ? index.records
     : index.records.filter(rec => rec.preset === tierFilter);
 
-  const matchesSelection = (rec, vehicleId, stanceKey, partSet) => {
+  const matchesSelection = (rec, vehicleId, stanceKey, partSet, makeName = selectedMake) => {
+    if (makeName && rec.vehicleMake !== makeName) return false;
     if (vehicleId && rec.vehicleId !== vehicleId) return false;
     if (stanceKey && rec.stanceKey !== stanceKey) return false;
     for (const pid of partSet) {
@@ -610,14 +873,18 @@ export function evaluateFacetState(index, {
       return b.presetTier - a.presetTier;
     });
 
-  // Build option states for every column box (include Vehicle box only when multi-vehicle options exist)
-  const activeGroups = FACET_GROUPS.filter(g => g.id !== 'vehicle' || (index.groupBuckets.get('vehicle')?.length || 0) > 0);
+  // Build option states for every column box (include Vehicle & Maker boxes only when multi-vehicle options exist)
+  const activeGroups = FACET_GROUPS.filter(g => (g.id !== 'vehicle' && g.id !== 'make') || (index.groupBuckets.get(g.id)?.length || 0) > 0);
   const columns = activeGroups.map(g => {
     let rawOpts = index.groupBuckets.get(g.id) || [];
 
     // When a specific Vehicle is selected, scope the 5 accessory boxes & stances cleanly to that vehicle's catalog!
-    if (selectedVehicle && g.id !== 'vehicle' && g.id !== 'stance') {
+    if (selectedVehicle && g.id !== 'vehicle' && g.id !== 'make' && g.id !== 'stance') {
       rawOpts = rawOpts.filter(opt => opt.vehicleId === selectedVehicle);
+    } else if (selectedMake && g.id === 'vehicle') {
+      rawOpts = rawOpts.filter(opt => opt.make === selectedMake);
+    } else if (selectedMake && g.id !== 'make' && g.id !== 'stance') {
+      rawOpts = rawOpts.filter(opt => opt.vehicleMake === selectedMake);
     } else if (selectedVehicle && g.id === 'stance') {
       const vehStances = new Set(['stock']);
       for (const r of index.records) {
@@ -627,6 +894,19 @@ export function evaluateFacetState(index, {
     }
 
     const options = rawOpts.map(opt => {
+      if (opt.kind === 'make') {
+        const isSelected = selectedMake === opt.id;
+        if (selectedMake && !isSelected) {
+          return { ...opt, selected: false, available: false, runCount: 0 };
+        }
+        const matching = pool.filter(rec => matchesSelection(rec, selectedVehicle, selectedStance, selectedPartIds, opt.id));
+        return {
+          ...opt,
+          selected: isSelected,
+          available: isSelected || matching.length > 0,
+          runCount: matching.length,
+        };
+      }
       if (opt.kind === 'vehicle') {
         const isSelected = selectedVehicle === opt.id;
         if (selectedVehicle && !isSelected) {

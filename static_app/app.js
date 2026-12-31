@@ -4,6 +4,7 @@ import {
   FACET_GROUPS,
   VEHICLE_TYPE_GROUPS,
   classifyVehicleType,
+  classifyVehicleMake,
   buildFacetIndex,
   canonicalBuildTitle,
   canonicalRunLabel,
@@ -18,9 +19,9 @@ import {
   stanceKeyFromConfig,
   stanceLabelFromKey,
   yawLabelFromKey,
-} from './faceted.js?v=20';
+} from './faceted.js?v=22';
 import { analyzeWeightBalanceClient } from './stability_client.js?v=2';
-import { CROSS_FLEET_HIGHLIGHTS, SECTION_INTROS, VEHICLE_GUIDE_NOTES } from './vehicles_guide.js?v=3';
+import { CROSS_FLEET_HIGHLIGHTS, SECTION_INTROS, VEHICLE_GUIDE_NOTES } from './vehicles_guide.js?v=5';
 
 const el = (id) => document.getElementById(id);
 
@@ -62,6 +63,7 @@ const state = {
   // Faceted Configurator (multi-vehicle!)
   hasUserConfigured: false,
   facetVehicle: null,
+  facetMake: null,
   facetStance: null,
   facetPartIds: new Set(),
   facetTier: 'all',
@@ -560,7 +562,7 @@ function selectWinnersVehicle(vid) {
 
 function updateFacetConfiguredFlag() {
   state.hasUserConfigured = Boolean(
-    state.facetVehicle || state.facetStance || state.facetPartIds.size > 0
+    state.facetVehicle || state.facetMake || state.facetStance || state.facetPartIds.size > 0
     || state.facetTier !== 'all' || state.facetSpeed !== 'all' || state.facetYaw !== 'all'
   );
 }
@@ -574,6 +576,7 @@ function renderFacetConfigurator() {
   const index = buildFacetIndex(state.allRuns, state.allParts, state.vehicles);
   const evalState = evaluateFacetState(index, {
     selectedVehicle: state.facetVehicle,
+    selectedMake: state.facetMake,
     selectedStance: state.facetStance,
     selectedPartIds: state.facetPartIds,
     tierFilter: state.facetTier,
@@ -670,6 +673,9 @@ function renderFacetConfigurator() {
 
   // Breadcrumb strip
   const crumbs = [];
+  if (state.facetMake) {
+    crumbs.push(`<button type="button" class="facet-crumb" data-remove-make="1">🏭 ${state.facetMake} <span>×</span></button>`);
+  }
   if (state.facetVehicle) {
     const vspec = vehicleSpecFor(state.facetVehicle);
     crumbs.push(`<button type="button" class="facet-crumb" data-remove-vehicle="1">🚗 ${vspec.short_name || vspec.name} <span>×</span></button>`);
@@ -694,6 +700,14 @@ function renderFacetConfigurator() {
   }
   activeStrip.innerHTML = crumbs.join('');
 
+  activeStrip.querySelectorAll('[data-remove-make]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      state.facetMake = null;
+      state.facetShowAllMatches = false;
+      updateFacetConfiguredFlag();
+      renderFacetConfigurator();
+    });
+  });
   activeStrip.querySelectorAll('[data-remove-vehicle]').forEach(btn => {
     btn.addEventListener('click', () => {
       state.facetVehicle = null;
@@ -854,7 +868,15 @@ function renderFacetConfigurator() {
     </button>
   `;
 
-  // Render a column body with collapsible dropdown sub-groups (for Vehicle Type or long multi-vehicle accessory lists!)
+  // Render a column body with collapsible 2-level Category -> Manufacturer -> Vehicle dropdowns!
+  const sortVehOptions = (items) => {
+    const extractYear = (o) => {
+      const m = String(o.fullName || o.label || o.id).match(/\b(19\d\d|20\d\d)\b/);
+      return m ? parseInt(m[1], 10) : 2025;
+    };
+    return [...items].sort((a, b) => extractYear(a) - extractYear(b) || String(a.label).localeCompare(String(b.label)));
+  };
+
   const renderColBody = (col) => {
     if (col.id === 'vehicle') {
       const byType = new Map(VEHICLE_TYPE_GROUPS.map(g => [g.id, []]));
@@ -871,19 +893,67 @@ function renderFacetConfigurator() {
         const hasSel = items.some(o => o.selected);
         const gKey = `vehicle:${vtg.id}`;
         const isOpen = hasSel || state.facetOpenGroups.has(gKey);
+        let bodyHtml = '';
+        if (isOpen) {
+          if (vtg.groupByMake !== false) {
+            const byMake = new Map();
+            for (const opt of items) {
+              const mk = classifyVehicleMake(opt.id, state.vehiclesById.get(opt.id));
+              if (!byMake.has(mk)) byMake.set(mk, []);
+              byMake.get(mk).push(opt);
+            }
+            const sortedMakes = [...byMake.keys()].sort((a, b) => a.localeCompare(b));
+            bodyHtml = sortedMakes.map(mk => {
+              const mItems = sortVehOptions(byMake.get(mk));
+              const mAvail = mItems.filter(o => o.available);
+              const mHasSel = mItems.some(o => o.selected);
+              const mKey = `vehicle:${vtg.id}:make:${mk}`;
+              const mOpen = mHasSel || state.facetOpenGroups.has(mKey);
+              return `
+                <div class="facet-make-group${mOpen ? ' is-open' : ''}">
+                  <button type="button" class="facet-make-head" data-toggle-group="${mKey}">
+                    <span class="facet-subhead-left"><span class="facet-chevron">${mOpen ? '▾' : '▸'}</span> ${mk}</span>
+                    <span class="facet-subcnt">${mAvail.length}/${mItems.length}</span>
+                  </button>
+                  ${mOpen ? `<div class="facet-make-body">${mItems.map(renderOptBtn).join('')}</div>` : ''}
+                </div>
+              `;
+            }).join('');
+          } else {
+            bodyHtml = items.map(renderOptBtn).join('');
+          }
+        }
         return `
           <div class="facet-subgroup${isOpen ? ' is-open' : ''}">
             <button type="button" class="facet-subhead" data-toggle-group="${gKey}">
               <span class="facet-subhead-left"><span class="facet-chevron">${isOpen ? '▾' : '▸'}</span> ${vtg.icon} ${vtg.label}</span>
               <span class="facet-subcnt">${availItems.length}/${items.length}</span>
             </button>
-            ${isOpen ? `<div class="facet-subbody">${items.map(renderOptBtn).join('')}</div>` : ''}
+            ${isOpen ? `<div class="facet-subbody">${bodyHtml}</div>` : ''}
           </div>
         `;
       }).join('');
     }
-    // For large multi-vehicle accessory columns when no single vehicle is locked yet, collapse cleanly by Vehicle Type!
-    const useSubgroups = col.id !== 'stance' && col.id !== 'passing_pos' && !state.facetVehicle && col.options.length > 10;
+    // Maker / Brand box: clean flat alphabetical list (available makers first, untested tucked below if filtered)
+    if (col.id === 'make') {
+      const avail = col.options.filter(o => o.available);
+      const dis = col.options.filter(o => !o.available);
+      if (!dis.length) return avail.map(renderOptBtn).join('');
+      const gKey = `make:other_disabled`;
+      const showDis = state.facetOpenGroups.has(gKey);
+      return `
+        ${avail.map(renderOptBtn).join('')}
+        <div class="facet-subgroup${showDis ? ' is-open' : ''}" style="margin-top:4px;">
+          <button type="button" class="facet-subhead is-muted" data-toggle-group="${gKey}">
+            <span class="facet-subhead-left"><span class="facet-chevron">${showDis ? '▾' : '▸'}</span> Other / Queued Makers</span>
+            <span class="facet-subcnt">${dis.length}</span>
+          </button>
+          ${showDis ? `<div class="facet-subbody">${dis.map(renderOptBtn).join('')}</div>` : ''}
+        </div>
+      `;
+    }
+    // Accessory columns: ALWAYS group & collapse/expand by Vehicle Type when no single vehicle is locked!
+    const useSubgroups = col.id !== 'stance' && col.id !== 'passing_pos' && !state.facetVehicle && col.options.length > 0;
     if (useSubgroups) {
       const byType = new Map(VEHICLE_TYPE_GROUPS.map(g => [g.id, []]));
       for (const opt of col.options) {
@@ -960,7 +1030,23 @@ function renderFacetConfigurator() {
       const kind = btn.dataset.facetKind;
       const id = btn.dataset.facetId;
       state.facetShowAllMatches = false;
-      if (kind === 'vehicle') {
+      if (kind === 'make') {
+        const nextMake = (state.facetMake === id) ? null : id;
+        state.facetMake = nextMake;
+        if (nextMake) {
+          if (state.facetVehicle && classifyVehicleMake(state.facetVehicle, state.vehiclesById.get(state.facetVehicle)) !== nextMake) {
+            state.facetVehicle = null;
+          }
+          // Auto-expand every Category -> Maker folder matching this maker inside the Vehicle selector!
+          for (const v of (state.vehicles || [])) {
+            if (classifyVehicleMake(v.id, v) === nextMake) {
+              const vt = classifyVehicleType(v.id, v);
+              state.facetOpenGroups.add(`vehicle:${vt}`);
+              state.facetOpenGroups.add(`vehicle:${vt}:make:${nextMake}`);
+            }
+          }
+        }
+      } else if (kind === 'vehicle') {
         state.facetVehicle = (state.facetVehicle === id) ? null : id;
       } else if (kind === 'stance') {
         state.facetStance = (state.facetStance === id) ? null : id;
@@ -1990,6 +2076,7 @@ function bindEvents() {
   el('btn-facet-reset')?.addEventListener('click', () => {
     state.hasUserConfigured = false;
     state.facetVehicle = null;
+    state.facetMake = null;
     state.facetStance = null;
     state.facetPartIds.clear();
     state.facetTier = 'all';
@@ -2691,22 +2778,61 @@ function renderVehiclesGuideTab() {
     return { stock, best, worst };
   };
 
-  // 1. Build compact Left Sticky Navigation Sidebar grouped by Vehicle Type
+  const extractVehYear = (v) => {
+    const m = String(v.name || v.id).match(/\b(19\d\d|20\d\d)\b/);
+    if (m) return parseInt(m[1], 10);
+    if (String(v.id).includes('rwb')) return 2015;
+    if (String(v.id).includes('gt3rs')) return 2024;
+    return 2025;
+  };
+  const groupByMakeSorted = (list) => {
+    const map = new Map();
+    for (const v of list) {
+      const mk = classifyVehicleMake(v.id, v);
+      if (!map.has(mk)) map.set(mk, []);
+      map.get(mk).push(v);
+    }
+    const out = [];
+    for (const mk of [...map.keys()].sort((a, b) => a.localeCompare(b))) {
+      const arr = map.get(mk);
+      arr.sort((a, b) => extractVehYear(a) - extractVehYear(b) || String(a.name).localeCompare(String(b.name)));
+      out.push([mk, arr]);
+    }
+    return out;
+  };
+
+  // 1. Build compact Collapsible Left Sticky Navigation Sidebar (Category -> Manufacturer -> Vehicle)
   let navHtml = `<a class="vg-nav-top" href="#vg-highlights" data-vg-jump="vg-highlights">★ Cross-Fleet Discoveries (${CROSS_FLEET_HIGHLIGHTS.length})</a>`;
   for (const g of VEHICLE_TYPE_GROUPS) {
     const list = byType.get(g.id) || [];
     if (!list.length) continue;
-    navHtml += `<div class="vg-nav-group">
-      <div class="vg-nav-group-hdr"><span>${g.icon} ${esc(g.label)}</span><span>${list.length}</span></div>`;
-    for (const v of list) {
-      const cnt = (runsByVid.get(v.id) || []).length;
-      const lbl = v.short_name || v.name || v.id;
-      navHtml += `<button type="button" class="vg-nav-link" data-vg-jump="vg-veh-${esc(v.id)}" data-vg-vid="${esc(v.id)}">
-        <span>${esc(lbl)}</span>
-        <span class="vg-nav-cnt">${cnt}</span>
-      </button>`;
+    navHtml += `<details class="vg-nav-group">
+      <summary class="vg-nav-group-hdr"><span>${g.icon} ${esc(g.label)}</span><span>${list.length}</span></summary>`;
+    if (g.groupByMake !== false) {
+      for (const [mk, mList] of groupByMakeSorted(list)) {
+        navHtml += `<details class="vg-nav-make">
+          <summary class="vg-nav-make-hdr"><span>${esc(mk)}</span><span>${mList.length}</span></summary>`;
+        for (const v of mList) {
+          const cnt = (runsByVid.get(v.id) || []).length;
+          const lbl = v.short_name || v.name || v.id;
+          navHtml += `<button type="button" class="vg-nav-link" data-vg-jump="vg-veh-${esc(v.id)}" data-vg-vid="${esc(v.id)}">
+            <span>${esc(lbl)}</span>
+            <span class="vg-nav-cnt">${cnt}</span>
+          </button>`;
+        }
+        navHtml += `</details>`;
+      }
+    } else {
+      for (const v of list) {
+        const cnt = (runsByVid.get(v.id) || []).length;
+        const lbl = v.short_name || v.name || v.id;
+        navHtml += `<button type="button" class="vg-nav-link" data-vg-jump="vg-veh-${esc(v.id)}" data-vg-vid="${esc(v.id)}">
+          <span>${esc(lbl)}</span>
+          <span class="vg-nav-cnt">${cnt}</span>
+        </button>`;
+      }
     }
-    navHtml += `</div>`;
+    navHtml += `</details>`;
   }
   sidebar.innerHTML = navHtml;
 
@@ -2746,98 +2872,103 @@ function renderVehiclesGuideTab() {
       </div>
     </div>`;
 
+  let porscheIntroShown = false;
+  const renderVehicleCard = (v) => {
+    const vruns = runsByVid.get(v.id) || [];
+    const { stock, best, worst } = summarizeVehicleRuns(v.id, vruns);
+    const note = VEHICLE_GUIDE_NOTES[v.id] || {};
+    const m = stock?.metrics || {};
+    const vname = v.name || v.short_name || v.id;
+    const refMpg = v.ref_mpg != null ? `${Number(v.ref_mpg).toFixed(1).replace(/\.0$/, '')} mpg` : '—';
+    const srcUrl = note.sourceUrl || (v.source_credit && v.source_credit.startsWith('http') ? v.source_credit : '');
+    const srcName = note.sourceName || (v.source_credit || 'Boxfish OpenFOAM Aero Lab');
+    const srcDetail = note.sourceDetail || 'Full-scale 3D OpenFOAM ESI v2606 mesh scaled to OEM dimensions with Boxfish procedural accessories.';
+
+    const bestTitle = best ? canonicalBuildTitle(best, state.allPartsById) : '';
+    const worstTitle = worst ? canonicalBuildTitle(worst, state.allPartsById) : '';
+
+    return `
+    <article class="vg-card" id="vg-veh-${esc(v.id)}">
+      <div class="vg-card-top">
+        <div class="vg-card-title-wrap">
+          <h4 class="vg-card-title">${esc(vname)}</h4>
+          <span class="vg-card-era">${esc(note.era || v.subtitle || '')}</span>
+        </div>
+        <div class="vg-card-actions">
+          ${stock ? `<button type="button" class="btn-xs primary" data-vg-open-run="${esc(stock.id)}">Open 3D &amp; Slices →</button>` : ''}
+          <button type="button" class="btn-xs" data-vg-config="${esc(v.id)}">Configure →</button>
+          ${vruns.length ? `<a class="btn-xs" href="./data/vehicles/${esc(v.id)}.html" data-umami-event="boxfish_open_vehicle_dossier" data-umami-event-vehicle="${esc(v.id)}">Static Dossier ↗</a>` : ''}
+        </div>
+      </div>
+
+      <div class="vg-kpi-strip">
+        <span class="vg-kpi-chip">Runs: <strong>${vruns.length}</strong></span>
+        <span class="vg-kpi-chip">Ref Hwy MPG: <strong>${esc(refMpg)}</strong></span>
+        ${m.cd != null ? `<span class="vg-kpi-chip">70 mph Cd: <strong>${Number(m.cd).toFixed(4)}</strong>${m.cda_m2 != null ? ` (CdA ${Number(m.cda_m2).toFixed(2)} m²)` : ''}</span>` : ''}
+        ${m.drag_n != null ? `<span class="vg-kpi-chip">70 mph Drag: <strong>${Number(m.drag_n).toFixed(0)} N</strong>${m.aero_power_hp != null ? ` (${Number(m.aero_power_hp).toFixed(1)} hp)` : ''}</span>` : ''}
+        ${best ? `<span class="vg-kpi-chip good">Lowest 70°0: <button type="button" data-vg-open-run="${esc(best.id)}">${Number(best.metrics.drag_n).toFixed(0)} N</button> (${esc(bestTitle.slice(0, 38))})</span>` : ''}
+        ${worst && worst.id !== best?.id ? `<span class="vg-kpi-chip warn">Highest 70°0: <button type="button" data-vg-open-run="${esc(worst.id)}">${Number(worst.metrics.drag_n).toFixed(0)} N</button> (${esc(worstTitle.slice(0, 38))})</span>` : ''}
+      </div>
+
+      <div class="vg-card-cols">
+        <div class="vg-col">
+          <div class="vg-col-lbl">MPG, Aero &amp; What We Learned</div>
+          <p>${esc(note.mpgNote || 'Full-scale OpenFOAM CFD wind-tunnel profile.')}</p>
+          ${note.comments ? `<p style="color:#94a3b8;">${esc(note.comments)}</p>` : ''}
+        </div>
+        <div class="vg-col">
+          <div class="vg-col-lbl">What Helped &amp; Hurt Most</div>
+          <p><span class="vg-good"><strong>Helped:</strong></span> ${esc(note.helped || 'See live lowest-drag build above.')}</p>
+          <p><span class="vg-hurt"><strong>Hurt:</strong></span> ${esc(note.hurt || 'See live highest-drag build above.')}</p>
+        </div>
+        <div class="vg-col">
+          <div class="vg-col-lbl">3D Model Source &amp; Attribution</div>
+          <p><strong>${esc(srcName)}</strong></p>
+          <p style="color:#94a3b8;">${esc(srcDetail)}</p>
+          ${srcUrl ? `<p><a href="${esc(srcUrl)}" target="_blank" rel="noopener">Source Model Link ↗</a></p>` : ''}
+        </div>
+      </div>
+    </article>`;
+  };
+
   for (const g of VEHICLE_TYPE_GROUPS) {
     const list = byType.get(g.id) || [];
     if (!list.length) continue;
-    if (g.id === 'porsche') {
-      const yr = (v) => {
-        const m = String(v.name || v.id).match(/\b(19\d\d|20\d\d)\b/);
-        if (m) return parseInt(m[1], 10);
-        if (String(v.id).includes('rwb')) return 2015;
-        if (String(v.id).includes('gt3rs')) return 2024;
-        return 2020;
-      };
-      list.sort((a, b) => yr(a) - yr(b) || String(a.name).localeCompare(String(b.name)));
-    }
     const groupRuns = list.reduce((acc, v) => acc + (runsByVid.get(v.id) || []).length, 0);
     mainHtml += `<div class="vg-type-hdr" id="vg-type-${esc(g.id)}">
       <h3>${g.icon} ${esc(g.label)}</h3>
       <span>${list.length} ${list.length === 1 ? 'vehicle' : 'vehicles / scenarios'} · ${groupRuns} completed runs</span>
     </div>`;
-    const secIntro = SECTION_INTROS[g.id];
-    if (secIntro) {
-      mainHtml += `<div class="vg-intro-bar" style="margin:0 0 12px 0;padding:12px 14px;">
-        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
-          <span class="vg-hl-badge">${esc(secIntro.badge)}</span>
-          <strong style="color:#f8fafc;font-size:14px;">${esc(secIntro.title)}</strong>
-        </div>
-        <div class="hint" style="margin:0 0 10px 0;color:#cbd5e1;">${esc(secIntro.lead)}</div>
-        <div class="vg-highlights-grid" style="grid-template-columns:repeat(auto-fit,minmax(260px,1fr));">
-          ${secIntro.acts.map(a => `
-            <div class="vg-hl-card">
-              <span class="vg-hl-badge">${esc(a.era)}</span>
-              <p style="margin-top:6px;">${esc(a.body)}</p>
-            </div>`).join('')}
-        </div>
-      </div>`;
-    }
 
-    for (const v of list) {
-      const vruns = runsByVid.get(v.id) || [];
-      const { stock, best, worst } = summarizeVehicleRuns(v.id, vruns);
-      const note = VEHICLE_GUIDE_NOTES[v.id] || {};
-      const m = stock?.metrics || {};
-      const vname = v.name || v.short_name || v.id;
-      const refMpg = v.ref_mpg != null ? `${Number(v.ref_mpg).toFixed(1).replace(/\.0$/, '')} mpg` : '—';
-      const srcUrl = note.sourceUrl || (v.source_credit && v.source_credit.startsWith('http') ? v.source_credit : '');
-      const srcName = note.sourceName || (v.source_credit || 'Boxfish OpenFOAM Aero Lab');
-      const srcDetail = note.sourceDetail || 'Full-scale 3D OpenFOAM ESI v2606 mesh scaled to OEM dimensions with Boxfish procedural accessories.';
-
-      const bestTitle = best ? canonicalBuildTitle(best, state.allPartsById) : '';
-      const worstTitle = worst ? canonicalBuildTitle(worst, state.allPartsById) : '';
-
-      mainHtml += `
-      <article class="vg-card" id="vg-veh-${esc(v.id)}">
-        <div class="vg-card-top">
-          <div class="vg-card-title-wrap">
-            <h4 class="vg-card-title">${esc(vname)}</h4>
-            <span class="vg-card-era">${esc(note.era || v.subtitle || '')}</span>
-          </div>
-          <div class="vg-card-actions">
-            ${stock ? `<button type="button" class="btn-xs primary" data-vg-open-run="${esc(stock.id)}">Open 3D &amp; Slices →</button>` : ''}
-            <button type="button" class="btn-xs" data-vg-config="${esc(v.id)}">Configure →</button>
-            ${vruns.length ? `<a class="btn-xs" href="./data/vehicles/${esc(v.id)}.html" data-umami-event="boxfish_open_vehicle_dossier" data-umami-event-vehicle="${esc(v.id)}">Static Dossier ↗</a>` : ''}
-          </div>
-        </div>
-
-        <div class="vg-kpi-strip">
-          <span class="vg-kpi-chip">Runs: <strong>${vruns.length}</strong></span>
-          <span class="vg-kpi-chip">Ref Hwy MPG: <strong>${esc(refMpg)}</strong></span>
-          ${m.cd != null ? `<span class="vg-kpi-chip">70 mph Cd: <strong>${Number(m.cd).toFixed(4)}</strong>${m.cda_m2 != null ? ` (CdA ${Number(m.cda_m2).toFixed(2)} m²)` : ''}</span>` : ''}
-          ${m.drag_n != null ? `<span class="vg-kpi-chip">70 mph Drag: <strong>${Number(m.drag_n).toFixed(0)} N</strong>${m.aero_power_hp != null ? ` (${Number(m.aero_power_hp).toFixed(1)} hp)` : ''}</span>` : ''}
-          ${best ? `<span class="vg-kpi-chip good">Lowest 70°0: <button type="button" data-vg-open-run="${esc(best.id)}">${Number(best.metrics.drag_n).toFixed(0)} N</button> (${esc(bestTitle.slice(0, 38))})</span>` : ''}
-          ${worst && worst.id !== best?.id ? `<span class="vg-kpi-chip warn">Highest 70°0: <button type="button" data-vg-open-run="${esc(worst.id)}">${Number(worst.metrics.drag_n).toFixed(0)} N</button> (${esc(worstTitle.slice(0, 38))})</span>` : ''}
-        </div>
-
-        <div class="vg-card-cols">
-          <div class="vg-col">
-            <div class="vg-col-lbl">MPG, Aero &amp; What We Learned</div>
-            <p>${esc(note.mpgNote || 'Full-scale OpenFOAM CFD wind-tunnel profile.')}</p>
-            ${note.comments ? `<p style="color:#94a3b8;">${esc(note.comments)}</p>` : ''}
-          </div>
-          <div class="vg-col">
-            <div class="vg-col-lbl">What Helped &amp; Hurt Most</div>
-            <p><span class="vg-good"><strong>Helped:</strong></span> ${esc(note.helped || 'See live lowest-drag build above.')}</p>
-            <p><span class="vg-hurt"><strong>Hurt:</strong></span> ${esc(note.hurt || 'See live highest-drag build above.')}</p>
-          </div>
-          <div class="vg-col">
-            <div class="vg-col-lbl">3D Model Source &amp; Attribution</div>
-            <p><strong>${esc(srcName)}</strong></p>
-            <p style="color:#94a3b8;">${esc(srcDetail)}</p>
-            ${srcUrl ? `<p><a href="${esc(srcUrl)}" target="_blank" rel="noopener">Source Model Link ↗</a></p>` : ''}
-          </div>
-        </div>
-      </article>`;
+    if (g.groupByMake !== false) {
+      for (const [mk, mList] of groupByMakeSorted(list)) {
+        const mkRuns = mList.reduce((acc, v) => acc + (runsByVid.get(v.id) || []).length, 0);
+        mainHtml += `<div class="vg-make-hdr">
+          <h4>${esc(mk)}</h4>
+          <span>${mList.length} ${mList.length === 1 ? 'model' : 'models'} · ${mkRuns} runs</span>
+        </div>`;
+        if (mk === 'Porsche' && !porscheIntroShown && SECTION_INTROS.porsche) {
+          porscheIntroShown = true;
+          const secIntro = SECTION_INTROS.porsche;
+          mainHtml += `<div class="vg-intro-bar" style="margin:0 0 12px 0;padding:12px 14px;">
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
+              <span class="vg-hl-badge">${esc(secIntro.badge)}</span>
+              <strong style="color:#f8fafc;font-size:14px;">${esc(secIntro.title)}</strong>
+            </div>
+            <div class="hint" style="margin:0 0 10px 0;color:#cbd5e1;">${esc(secIntro.lead)}</div>
+            <div class="vg-highlights-grid" style="grid-template-columns:repeat(auto-fit,minmax(260px,1fr));">
+              ${secIntro.acts.map(a => `
+                <div class="vg-hl-card">
+                  <span class="vg-hl-badge">${esc(a.era)}</span>
+                  <p style="margin-top:6px;">${esc(a.body)}</p>
+                </div>`).join('')}
+            </div>
+          </div>`;
+        }
+        mainHtml += mList.map(renderVehicleCard).join('');
+      }
+    } else {
+      mainHtml += list.map(renderVehicleCard).join('');
     }
   }
   main.innerHTML = mainHtml;
@@ -2868,13 +2999,16 @@ function renderVehiclesGuideTab() {
   main.querySelectorAll('[data-vg-config]').forEach(btn => {
     btn.addEventListener('click', () => {
       const vid = btn.dataset.vgConfig;
-      state.facetVehicleId = vid;
+      state.facetVehicle = vid;
       state.facetPartIds.clear();
       state.facetStanceKey = null;
       state.facetSpeedKey = 'all';
       state.facetYawKey = 'all';
-      const t = classifyVehicleType(vid, state.vehiclesById.get(vid));
+      const vspec = state.vehiclesById.get(vid);
+      const t = classifyVehicleType(vid, vspec);
+      const mk = classifyVehicleMake(vid, vspec);
       state.facetOpenGroups.add(`vehicle:${t}`);
+      state.facetOpenGroups.add(`vehicle:${t}:make:${mk}`);
       renderFacetConfigurator();
       switchTab('compare');
       window.scrollTo({ top: 0, behavior: 'smooth' });
