@@ -242,11 +242,8 @@ def build_kamm_tail_plug_mm(body_mm, x_start=262.0, x_cut=307.6):
     chute = trimesh.creation.box(extents=[3.2, 5.4, 12.2])
     chute.apply_translation([x_cut - 1.4, 0.0, 5.8])
 
-    # 4. Small fin-top camera/telemetry pod on upper trailing edge of vertical fin
-    pod = trimesh.creation.box(extents=[9.0, 3.2, 2.8])
-    pod.apply_translation([x_cut - 7.5, 0.0, 49.5])
-
-    return trimesh.util.concatenate([plug, exh, chute, pod] + tooth_meshes)
+    # Note: Fin-top camera pod is modeled separately as accessory part `sfm_fin_camera_pod`!
+    return trimesh.util.concatenate([plug, exh, chute] + tooth_meshes)
 
 
 def find_wheel_centers_mm(body_mm):
