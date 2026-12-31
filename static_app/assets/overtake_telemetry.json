@@ -1,0 +1,366 @@
+[
+  {
+    "frame": 0,
+    "time_s": 0.0,
+    "x_car": 22.5,
+    "car_x_mid": 25.26,
+    "drag_n": 1617.73,
+    "side_n": -260.19,
+    "lift_n": 452.19,
+    "slices": {
+      "plan_car": "/srv/cfd/overtake_movie_rl_fla/frame_000/postProcessing/passingSlices/300/plan_car.vtp",
+      "cross_car": "/srv/cfd/overtake_movie_rl_fla/frame_000/postProcessing/passingSlices/300/cross_car.vtp",
+      "vert_gap": "/srv/cfd/overtake_movie_rl_fla/frame_000/postProcessing/passingSlices/300/vert_gap.vtp"
+    }
+  },
+  {
+    "frame": 1,
+    "time_s": 0.112,
+    "x_car": 21.5,
+    "car_x_mid": 24.26,
+    "drag_n": 1838.46,
+    "side_n": -416.12,
+    "lift_n": 383.28,
+    "slices": {
+      "plan_car": "/srv/cfd/overtake_movie_rl_fla/frame_001/postProcessing/passingSlices/300/plan_car.vtp",
+      "cross_car": "/srv/cfd/overtake_movie_rl_fla/frame_001/postProcessing/passingSlices/300/cross_car.vtp",
+      "vert_gap": "/srv/cfd/overtake_movie_rl_fla/frame_001/postProcessing/passingSlices/300/vert_gap.vtp"
+    }
+  },
+  {
+    "frame": 2,
+    "time_s": 0.224,
+    "x_car": 20.5,
+    "car_x_mid": 23.26,
+    "drag_n": 1521.37,
+    "side_n": -150.95,
+    "lift_n": 162.69,
+    "slices": {
+      "plan_car": "/srv/cfd/overtake_movie_rl_fla/frame_002/postProcessing/passingSlices/300/plan_car.vtp",
+      "cross_car": "/srv/cfd/overtake_movie_rl_fla/frame_002/postProcessing/passingSlices/300/cross_car.vtp",
+      "vert_gap": "/srv/cfd/overtake_movie_rl_fla/frame_002/postProcessing/passingSlices/300/vert_gap.vtp"
+    }
+  },
+  {
+    "frame": 3,
+    "time_s": 0.336,
+    "x_car": 19.5,
+    "car_x_mid": 22.26,
+    "drag_n": 2013.57,
+    "side_n": 110.92,
+    "lift_n": 575.76,
+    "slices": {
+      "plan_car": "/srv/cfd/overtake_movie_rl_fla/frame_003/postProcessing/passingSlices/300/plan_car.vtp",
+      "cross_car": "/srv/cfd/overtake_movie_rl_fla/frame_003/postProcessing/passingSlices/300/cross_car.vtp",
+      "vert_gap": "/srv/cfd/overtake_movie_rl_fla/frame_003/postProcessing/passingSlices/300/vert_gap.vtp"
+    }
+  },
+  {
+    "frame": 4,
+    "time_s": 0.447,
+    "x_car": 18.5,
+    "car_x_mid": 21.26,
+    "drag_n": 2189.11,
+    "side_n": 76.97,
+    "lift_n": 774.23,
+    "slices": {
+      "plan_car": "/srv/cfd/overtake_movie_rl_fla/frame_004/postProcessing/passingSlices/300/plan_car.vtp",
+      "cross_car": "/srv/cfd/overtake_movie_rl_fla/frame_004/postProcessing/passingSlices/300/cross_car.vtp",
+      "vert_gap": "/srv/cfd/overtake_movie_rl_fla/frame_004/postProcessing/passingSlices/300/vert_gap.vtp"
+    }
+  },
+  {
+    "frame": 5,
+    "time_s": 0.559,
+    "x_car": 17.5,
+    "car_x_mid": 20.26,
+    "drag_n": 2676.44,
+    "side_n": -356.17,
+    "lift_n": 669.97,
+    "slices": {
+      "plan_car": "/srv/cfd/overtake_movie_rl_fla/frame_005/postProcessing/passingSlices/300/plan_car.vtp",
+      "cross_car": "/srv/cfd/overtake_movie_rl_fla/frame_005/postProcessing/passingSlices/300/cross_car.vtp",
+      "vert_gap": "/srv/cfd/overtake_movie_rl_fla/frame_005/postProcessing/passingSlices/300/vert_gap.vtp"
+    }
+  },
+  {
+    "frame": 6,
+    "time_s": 0.671,
+    "x_car": 16.5,
+    "car_x_mid": 19.26,
+    "drag_n": 2163.69,
+    "side_n": 266.24,
+    "lift_n": 361.89,
+    "slices": {
+      "plan_car": "/srv/cfd/overtake_movie_rl_fla/frame_006/postProcessing/passingSlices/300/plan_car.vtp",
+      "cross_car": "/srv/cfd/overtake_movie_rl_fla/frame_006/postProcessing/passingSlices/300/cross_car.vtp",
+      "vert_gap": "/srv/cfd/overtake_movie_rl_fla/frame_006/postProcessing/passingSlices/300/vert_gap.vtp"
+    }
+  },
+  {
+    "frame": 7,
+    "time_s": 0.783,
+    "x_car": 15.5,
+    "car_x_mid": 18.26,
+    "drag_n": 2537.11,
+    "side_n": -19.99,
+    "lift_n": 816.88,
+    "slices": {
+      "plan_car": "/srv/cfd/overtake_movie_rl_fla/frame_007/postProcessing/passingSlices/300/plan_car.vtp",
+      "cross_car": "/srv/cfd/overtake_movie_rl_fla/frame_007/postProcessing/passingSlices/300/cross_car.vtp",
+      "vert_gap": "/srv/cfd/overtake_movie_rl_fla/frame_007/postProcessing/passingSlices/300/vert_gap.vtp"
+    }
+  },
+  {
+    "frame": 8,
+    "time_s": 0.895,
+    "x_car": 14.5,
+    "car_x_mid": 17.26,
+    "drag_n": 2617.53,
+    "side_n": 200.19,
+    "lift_n": 514.42,
+    "slices": {
+      "plan_car": "/srv/cfd/overtake_movie_rl_fla/frame_008/postProcessing/passingSlices/300/plan_car.vtp",
+      "cross_car": "/srv/cfd/overtake_movie_rl_fla/frame_008/postProcessing/passingSlices/300/cross_car.vtp",
+      "vert_gap": "/srv/cfd/overtake_movie_rl_fla/frame_008/postProcessing/passingSlices/300/vert_gap.vtp"
+    }
+  },
+  {
+    "frame": 9,
+    "time_s": 1.007,
+    "x_car": 13.5,
+    "car_x_mid": 16.26,
+    "drag_n": 2901.6,
+    "side_n": 122.73,
+    "lift_n": 810.43,
+    "slices": {
+      "plan_car": "/srv/cfd/overtake_movie_rl_fla/frame_009/postProcessing/passingSlices/300/plan_car.vtp",
+      "cross_car": "/srv/cfd/overtake_movie_rl_fla/frame_009/postProcessing/passingSlices/300/cross_car.vtp",
+      "vert_gap": "/srv/cfd/overtake_movie_rl_fla/frame_009/postProcessing/passingSlices/300/vert_gap.vtp"
+    }
+  },
+  {
+    "frame": 10,
+    "time_s": 1.118,
+    "x_car": 12.5,
+    "car_x_mid": 15.26,
+    "drag_n": 2627.77,
+    "side_n": 135.38,
+    "lift_n": 118.43,
+    "slices": {
+      "plan_car": "/srv/cfd/overtake_movie_rl_fla/frame_010/postProcessing/passingSlices/300/plan_car.vtp",
+      "cross_car": "/srv/cfd/overtake_movie_rl_fla/frame_010/postProcessing/passingSlices/300/cross_car.vtp",
+      "vert_gap": "/srv/cfd/overtake_movie_rl_fla/frame_010/postProcessing/passingSlices/300/vert_gap.vtp"
+    }
+  },
+  {
+    "frame": 11,
+    "time_s": 1.23,
+    "x_car": 11.5,
+    "car_x_mid": 14.26,
+    "drag_n": 2535.87,
+    "side_n": -10.85,
+    "lift_n": 448.78,
+    "slices": {
+      "plan_car": "/srv/cfd/overtake_movie_rl_fla/frame_011/postProcessing/passingSlices/300/plan_car.vtp",
+      "cross_car": "/srv/cfd/overtake_movie_rl_fla/frame_011/postProcessing/passingSlices/300/cross_car.vtp",
+      "vert_gap": "/srv/cfd/overtake_movie_rl_fla/frame_011/postProcessing/passingSlices/300/vert_gap.vtp"
+    }
+  },
+  {
+    "frame": 12,
+    "time_s": 1.342,
+    "x_car": 10.5,
+    "car_x_mid": 13.26,
+    "drag_n": 2373.36,
+    "side_n": -138.58,
+    "lift_n": 430.06,
+    "slices": {
+      "plan_car": "/srv/cfd/overtake_movie_rl_fla/frame_012/postProcessing/passingSlices/300/plan_car.vtp",
+      "cross_car": "/srv/cfd/overtake_movie_rl_fla/frame_012/postProcessing/passingSlices/300/cross_car.vtp",
+      "vert_gap": "/srv/cfd/overtake_movie_rl_fla/frame_012/postProcessing/passingSlices/300/vert_gap.vtp"
+    }
+  },
+  {
+    "frame": 13,
+    "time_s": 1.454,
+    "x_car": 9.5,
+    "car_x_mid": 12.26,
+    "drag_n": 2670.51,
+    "side_n": -326.18,
+    "lift_n": 641.78,
+    "slices": {
+      "plan_car": "/srv/cfd/overtake_movie_rl_fla/frame_013/postProcessing/passingSlices/300/plan_car.vtp",
+      "cross_car": "/srv/cfd/overtake_movie_rl_fla/frame_013/postProcessing/passingSlices/300/cross_car.vtp",
+      "vert_gap": "/srv/cfd/overtake_movie_rl_fla/frame_013/postProcessing/passingSlices/300/vert_gap.vtp"
+    }
+  },
+  {
+    "frame": 14,
+    "time_s": 1.566,
+    "x_car": 8.5,
+    "car_x_mid": 11.26,
+    "drag_n": 2587.59,
+    "side_n": -118.1,
+    "lift_n": 798.23,
+    "slices": {
+      "plan_car": "/srv/cfd/overtake_movie_rl_fla/frame_014/postProcessing/passingSlices/300/plan_car.vtp",
+      "cross_car": "/srv/cfd/overtake_movie_rl_fla/frame_014/postProcessing/passingSlices/300/cross_car.vtp",
+      "vert_gap": "/srv/cfd/overtake_movie_rl_fla/frame_014/postProcessing/passingSlices/300/vert_gap.vtp"
+    }
+  },
+  {
+    "frame": 15,
+    "time_s": 1.678,
+    "x_car": 7.5,
+    "car_x_mid": 10.26,
+    "drag_n": 2432.86,
+    "side_n": -182.79,
+    "lift_n": 427.8,
+    "slices": {
+      "plan_car": "/srv/cfd/overtake_movie_rl_fla/frame_015/postProcessing/passingSlices/300/plan_car.vtp",
+      "cross_car": "/srv/cfd/overtake_movie_rl_fla/frame_015/postProcessing/passingSlices/300/cross_car.vtp",
+      "vert_gap": "/srv/cfd/overtake_movie_rl_fla/frame_015/postProcessing/passingSlices/300/vert_gap.vtp"
+    }
+  },
+  {
+    "frame": 16,
+    "time_s": 1.79,
+    "x_car": 6.5,
+    "car_x_mid": 9.26,
+    "drag_n": 2312.3,
+    "side_n": 68.58,
+    "lift_n": 138.91,
+    "slices": {
+      "plan_car": "/srv/cfd/overtake_movie_rl_fla/frame_016/postProcessing/passingSlices/300/plan_car.vtp",
+      "cross_car": "/srv/cfd/overtake_movie_rl_fla/frame_016/postProcessing/passingSlices/300/cross_car.vtp",
+      "vert_gap": "/srv/cfd/overtake_movie_rl_fla/frame_016/postProcessing/passingSlices/300/vert_gap.vtp"
+    }
+  },
+  {
+    "frame": 17,
+    "time_s": 1.901,
+    "x_car": 5.5,
+    "car_x_mid": 8.26,
+    "drag_n": 2873.74,
+    "side_n": -124.33,
+    "lift_n": 268.28,
+    "slices": {
+      "plan_car": "/srv/cfd/overtake_movie_rl_fla/frame_017/postProcessing/passingSlices/300/plan_car.vtp",
+      "cross_car": "/srv/cfd/overtake_movie_rl_fla/frame_017/postProcessing/passingSlices/300/cross_car.vtp",
+      "vert_gap": "/srv/cfd/overtake_movie_rl_fla/frame_017/postProcessing/passingSlices/300/vert_gap.vtp"
+    }
+  },
+  {
+    "frame": 18,
+    "time_s": 2.013,
+    "x_car": 4.5,
+    "car_x_mid": 7.26,
+    "drag_n": 2663.61,
+    "side_n": -134.64,
+    "lift_n": 20.93,
+    "slices": {
+      "plan_car": "/srv/cfd/overtake_movie_rl_fla/frame_018/postProcessing/passingSlices/300/plan_car.vtp",
+      "cross_car": "/srv/cfd/overtake_movie_rl_fla/frame_018/postProcessing/passingSlices/300/cross_car.vtp",
+      "vert_gap": "/srv/cfd/overtake_movie_rl_fla/frame_018/postProcessing/passingSlices/300/vert_gap.vtp"
+    }
+  },
+  {
+    "frame": 19,
+    "time_s": 2.125,
+    "x_car": 3.5,
+    "car_x_mid": 6.26,
+    "drag_n": 3049.14,
+    "side_n": -175.74,
+    "lift_n": 119.21,
+    "slices": {
+      "plan_car": "/srv/cfd/overtake_movie_rl_fla/frame_019/postProcessing/passingSlices/300/plan_car.vtp",
+      "cross_car": "/srv/cfd/overtake_movie_rl_fla/frame_019/postProcessing/passingSlices/300/cross_car.vtp",
+      "vert_gap": "/srv/cfd/overtake_movie_rl_fla/frame_019/postProcessing/passingSlices/300/vert_gap.vtp"
+    }
+  },
+  {
+    "frame": 20,
+    "time_s": 2.237,
+    "x_car": 2.5,
+    "car_x_mid": 5.26,
+    "drag_n": 3502.17,
+    "side_n": -496.68,
+    "lift_n": 446.92,
+    "slices": {
+      "plan_car": "/srv/cfd/overtake_movie_rl_fla/frame_020/postProcessing/passingSlices/300/plan_car.vtp",
+      "cross_car": "/srv/cfd/overtake_movie_rl_fla/frame_020/postProcessing/passingSlices/300/cross_car.vtp",
+      "vert_gap": "/srv/cfd/overtake_movie_rl_fla/frame_020/postProcessing/passingSlices/300/vert_gap.vtp"
+    }
+  },
+  {
+    "frame": 21,
+    "time_s": 2.349,
+    "x_car": 1.5,
+    "car_x_mid": 4.26,
+    "drag_n": 3527.55,
+    "side_n": 151.43,
+    "lift_n": 602.3,
+    "slices": {
+      "plan_car": "/srv/cfd/overtake_movie_rl_fla/frame_021/postProcessing/passingSlices/300/plan_car.vtp",
+      "cross_car": "/srv/cfd/overtake_movie_rl_fla/frame_021/postProcessing/passingSlices/300/cross_car.vtp",
+      "vert_gap": "/srv/cfd/overtake_movie_rl_fla/frame_021/postProcessing/passingSlices/300/vert_gap.vtp"
+    }
+  },
+  {
+    "frame": 22,
+    "time_s": 2.461,
+    "x_car": 0.5,
+    "car_x_mid": 3.26,
+    "drag_n": 3601.64,
+    "side_n": 207.69,
+    "lift_n": 600.01,
+    "slices": {
+      "plan_car": "/srv/cfd/overtake_movie_rl_fla/frame_022/postProcessing/passingSlices/300/plan_car.vtp",
+      "cross_car": "/srv/cfd/overtake_movie_rl_fla/frame_022/postProcessing/passingSlices/300/cross_car.vtp",
+      "vert_gap": "/srv/cfd/overtake_movie_rl_fla/frame_022/postProcessing/passingSlices/300/vert_gap.vtp"
+    }
+  },
+  {
+    "frame": 23,
+    "time_s": 2.572,
+    "x_car": -0.5,
+    "car_x_mid": 2.26,
+    "drag_n": 4077.54,
+    "side_n": 66.51,
+    "lift_n": 854.86,
+    "slices": {
+      "plan_car": "/srv/cfd/overtake_movie_rl_fla/frame_023/postProcessing/passingSlices/300/plan_car.vtp",
+      "cross_car": "/srv/cfd/overtake_movie_rl_fla/frame_023/postProcessing/passingSlices/300/cross_car.vtp",
+      "vert_gap": "/srv/cfd/overtake_movie_rl_fla/frame_023/postProcessing/passingSlices/300/vert_gap.vtp"
+    }
+  },
+  {
+    "frame": 24,
+    "time_s": 2.684,
+    "x_car": -1.5,
+    "car_x_mid": 1.26,
+    "drag_n": 4057.85,
+    "side_n": 422.46,
+    "lift_n": 376.46,
+    "slices": {
+      "plan_car": "/srv/cfd/overtake_movie_rl_fla/frame_024/postProcessing/passingSlices/300/plan_car.vtp",
+      "cross_car": "/srv/cfd/overtake_movie_rl_fla/frame_024/postProcessing/passingSlices/300/cross_car.vtp",
+      "vert_gap": "/srv/cfd/overtake_movie_rl_fla/frame_024/postProcessing/passingSlices/300/vert_gap.vtp"
+    }
+  },
+  {
+    "frame": 25,
+    "time_s": 2.796,
+    "x_car": -2.5,
+    "car_x_mid": 0.26,
+    "drag_n": 4075.61,
+    "side_n": 1044.18,
+    "lift_n": 1261.49,
+    "slices": {
+      "plan_car": "/srv/cfd/overtake_movie_rl_fla/frame_025/postProcessing/passingSlices/300/plan_car.vtp",
+      "cross_car": "/srv/cfd/overtake_movie_rl_fla/frame_025/postProcessing/passingSlices/300/cross_car.vtp",
+      "vert_gap": "/srv/cfd/overtake_movie_rl_fla/frame_025/postProcessing/passingSlices/300/vert_gap.vtp"
+    }
+  }
+]

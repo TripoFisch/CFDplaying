@@ -20,7 +20,7 @@ import {
   yawLabelFromKey,
 } from './faceted.js?v=18';
 import { analyzeWeightBalanceClient } from './stability_client.js?v=2';
-import { CROSS_FLEET_HIGHLIGHTS, VEHICLE_GUIDE_NOTES } from './vehicles_guide.js?v=1';
+import { CROSS_FLEET_HIGHLIGHTS, VEHICLE_GUIDE_NOTES } from './vehicles_guide.js?v=2';
 
 const el = (id) => document.getElementById(id);
 
@@ -2719,6 +2719,19 @@ function renderVehiclesGuideTab() {
             <h4>${esc(h.title)}</h4>
             <p>${esc(h.body)}</p>
           </div>`).join('')}
+      </div>
+      <div class="vg-movie-card" id="vg-overtake-movie" style="margin-top:14px;background:rgba(15,23,42,0.85);border:1px solid rgba(56,189,248,0.28);border-radius:10px;padding:12px 14px;">
+        <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:8px;">
+          <div>
+            <span class="vg-hl-badge" style="margin-right:6px;">26-Frame 3D CFD Movie</span>
+            <strong style="color:#f8fafc;font-size:13.5px;">80 mph Honda Ridgeline (TrueAsBuilt) Passing 60 mph 1990 Freightliner FLA 18-Wheeler</strong>
+          </div>
+          <a class="btn-xs" href="./assets/ridgeline_passing_fla_80vs60.mp4" download data-umami-event="boxfish_download_overtake_mp4">Download HD MP4 ↓</a>
+        </div>
+        <div class="hint" style="margin:0 0 10px 0;">Synchronized 4-panel OpenFOAM pass (top-down Cp, moving transverse cross-section, vertical lane-gap Venturi slice &amp; live isolated Ridgeline forces): captures a staggering <strong>346 lbf lateral steering-wheel whiplash</strong> from <strong>&minus;111.7 lbf</strong> cab-gap suction to <strong>+234.7 lbf</strong> flat-front bow-wave shove (plus <strong>+284 lbf</strong> sudden lift!) in just 0.56 seconds!</div>
+        <video controls loop muted playsinline preload="metadata" poster="./assets/overtake_poster.png" style="width:100%;max-height:560px;border-radius:8px;background:#090d16;display:block;" data-umami-event="boxfish_play_overtake_mp4">
+          <source src="./assets/ridgeline_passing_fla_80vs60.mp4" type="video/mp4">
+        </video>
       </div>
     </div>`;
 

@@ -241,16 +241,18 @@ sys.stderr.write(f"PACKED_NEW_RUNS={{len(new_runs)}}\\n")
     pack_note = pack_proc.stderr.decode("utf-8", errors="replace").strip()
     print(f"  Delta tarball ready: {len(payload) / (1024 * 1024):.2f} MB gzipped ({pack_note}, {len(existing_runs)} existing runs skipped)")
 
+    import tempfile
+
     remote_extract_py = f"""
-import io, json, os, sys, tarfile
+import json, os, tarfile
 from pathlib import Path
 
 target = Path('/srv/tripofisch/current').resolve() / {REMOTE_SUBDIR!r}
 assert target.is_dir(), target
-data = sys.stdin.buffer.read()
+tar_path = Path('/tmp/boxfish_delta.tar.gz')
 count = 0
 total_bytes = 0
-with tarfile.open(fileobj=io.BytesIO(data), mode='r:gz') as tar:
+with tarfile.open(tar_path, mode='r:gz') as tar:
     for m in tar.getmembers():
         if not m.isfile():
             continue
@@ -266,13 +268,28 @@ with tarfile.open(fileobj=io.BytesIO(data), mode='r:gz') as tar:
         os.chmod(dst, 0o644)
         count += 1
         total_bytes += len(content)
+tar_path.unlink(missing_ok=True)
 print(json.dumps({{"target": str(target), "files": count, "bytes": total_bytes}}))
 """
     b64_ext = base64.b64encode(remote_extract_py.encode("utf-8")).decode("ascii")
-    ext_cmd = f"pct exec 703 -- python3 -c \"import base64; exec(base64.b64decode('{b64_ext}').decode())\""
+    with tempfile.NamedTemporaryFile(suffix=".tar.gz", delete=False) as tf:
+        tf.write(payload)
+        local_tar = Path(tf.name)
+    try:
+        subprocess.run(
+            ["scp", "-q", "-o", "BatchMode=yes", "-o", "ConnectTimeout=20", str(local_tar), "webserver:/tmp/boxfish_delta.tar.gz"],
+            check=True,
+        )
+    finally:
+        local_tar.unlink(missing_ok=True)
+
+    ext_cmd = (
+        f"pct push 703 /tmp/boxfish_delta.tar.gz /tmp/boxfish_delta.tar.gz && "
+        f"rm -f /tmp/boxfish_delta.tar.gz && "
+        f"pct exec 703 -- python3 -c \"import base64; exec(base64.b64decode('{b64_ext}').decode())\""
+    )
     proc = subprocess.run(
         ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=20", "webserver", ext_cmd],
-        input=payload,
         capture_output=True,
     )
     if proc.returncode != 0:

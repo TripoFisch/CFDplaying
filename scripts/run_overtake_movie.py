@@ -59,8 +59,6 @@ def _build_frame_case(
     # Export right-lane 1990 FLA 18-wheeler as solid `semi_truck`
     semi_m = trimesh.load(str(semi_stl), force="mesh")
     semi_ascii = trimesh.exchange.stl.export_stl_ascii(semi_m)
-    semi_ascii = semi_ascii.replace("solid ", "solid semi_truck\n# ", 1) if not semi_ascii.startswith("solid semi_truck") else semi_ascii
-    # Ensure exact solid name
     lines_s = semi_ascii.splitlines()
     lines_s[0] = "solid semi_truck"
     lines_s[-1] = "endsolid semi_truck"
@@ -115,7 +113,7 @@ boundary
     outlet {{ type patch; faces ((2 6 5 1)); }}
     ground {{ type wall;  faces ((0 3 2 1)); }}
     top    {{ type symmetryPlane; faces ((4 5 6 7)); }}
-    sides  {{ type symmetryPlane; faces ((0 1 5 4) (3 7 6 2)); }}
+    sides  {{ type symmetry; faces ((0 1 5 4) (3 7 6 2)); }}
 );
 """)
 
@@ -181,7 +179,7 @@ method scotch;
     k_in = 0.375 * (0.01 * u_freestream) ** 2
     om_in = math.sqrt(k_in) / (0.09 ** 0.25 * 0.25)
 
-    _write_text(case_dir / "0" / "U", f"""FoamFile
+    _write_text(case_dir / "0.orig" / "U", f"""FoamFile
 {{
     version 2.0; format ascii; class volVectorField; object U;
 }}
@@ -193,13 +191,13 @@ boundaryField
     outlet            {{ type inletOutlet; inletValue uniform ({u_freestream:.4f} 0 0); value uniform ({u_freestream:.4f} 0 0); }}
     ground            {{ type fixedValue; value uniform ({u_freestream:.4f} 0 0); }}
     top               {{ type symmetryPlane; }}
-    sides             {{ type symmetryPlane; }}
+    sides             {{ type symmetry; }}
     semi_truck        {{ type noSlip; }}
     passing_ridgeline {{ type fixedValue; value uniform ({u_car_wall_x:.4f} 0 0); }}
 }}
 """)
 
-    _write_text(case_dir / "0" / "p", """FoamFile
+    _write_text(case_dir / "0.orig" / "p", """FoamFile
 {
     version 2.0; format ascii; class volScalarField; object p;
 }
@@ -211,13 +209,13 @@ boundaryField
     outlet            { type fixedValue; value uniform 0; }
     ground            { type zeroGradient; }
     top               { type symmetryPlane; }
-    sides             { type symmetryPlane; }
+    sides             { type symmetry; }
     semi_truck        { type zeroGradient; }
     passing_ridgeline { type zeroGradient; }
 }
 """)
 
-    _write_text(case_dir / "0" / "k", f"""FoamFile
+    _write_text(case_dir / "0.orig" / "k", f"""FoamFile
 {{
     version 2.0; format ascii; class volScalarField; object k;
 }}
@@ -229,13 +227,13 @@ boundaryField
     outlet            {{ type inletOutlet; inletValue uniform {k_in:.6f}; value uniform {k_in:.6f}; }}
     ground            {{ type kqRWallFunction; value uniform {k_in:.6f}; }}
     top               {{ type symmetryPlane; }}
-    sides             {{ type symmetryPlane; }}
+    sides             {{ type symmetry; }}
     semi_truck        {{ type kqRWallFunction; value uniform {k_in:.6f}; }}
     passing_ridgeline {{ type kqRWallFunction; value uniform {k_in:.6f}; }}
 }}
 """)
 
-    _write_text(case_dir / "0" / "omega", f"""FoamFile
+    _write_text(case_dir / "0.orig" / "omega", f"""FoamFile
 {{
     version 2.0; format ascii; class volScalarField; object omega;
 }}
@@ -247,13 +245,13 @@ boundaryField
     outlet            {{ type inletOutlet; inletValue uniform {om_in:.4f}; value uniform {om_in:.4f}; }}
     ground            {{ type omegaWallFunction; value uniform {om_in:.4f}; }}
     top               {{ type symmetryPlane; }}
-    sides             {{ type symmetryPlane; }}
+    sides             {{ type symmetry; }}
     semi_truck        {{ type omegaWallFunction; value uniform {om_in:.4f}; }}
     passing_ridgeline {{ type omegaWallFunction; value uniform {om_in:.4f}; }}
 }}
 """)
 
-    _write_text(case_dir / "0" / "nut", """FoamFile
+    _write_text(case_dir / "0.orig" / "nut", """FoamFile
 {
     version 2.0; format ascii; class volScalarField; object nut;
 }
@@ -265,7 +263,7 @@ boundaryField
     outlet            { type calculated; value uniform 0; }
     ground            { type nutkWallFunction; value uniform 0; }
     top               { type symmetryPlane; }
-    sides             { type symmetryPlane; }
+    sides             { type symmetry; }
     semi_truck        { type nutkWallFunction; value uniform 0; }
     passing_ridgeline { type nutkWallFunction; value uniform 0; }
 }
@@ -519,18 +517,34 @@ def main():
     frames_meta = []
 
     bashrc = "/usr/lib/openfoam/openfoam2606/etc/bashrc"
+    mpi = f"mpirun --allow-run-as-root --use-hwthread-cpus --oversubscribe -np {args.n_cores}"
+    telem_path = out_dir / "telemetry.json"
+    if telem_path.exists():
+        try:
+            frames_meta = json.loads(telem_path.read_text(encoding="utf-8"))
+        except Exception:
+            frames_meta = []
+    done_by_idx = {int(r["frame"]): r for r in frames_meta if "frame" in r}
+
     for i, x_car in enumerate(xs):
+        if i in done_by_idx:
+            print(f"=== FRAME {i+1}/{args.n_frames} already completed (skipping) ===", flush=True)
+            continue
         fdir = out_dir / f"frame_{i:03d}"
+        if fdir.exists():
+            shutil.rmtree(fdir, ignore_errors=True)
         t_s = (22.5 - float(x_car)) / rel_speed_ms
         print(f"\n=== FRAME {i+1}/{args.n_frames} (X_car={x_car:+.2f}m, t={t_s:.2f}s) ===", flush=True)
         cx, cy = _build_frame_case(fdir, semi_stl, car_stl, float(x_car), 3.65, speed_semi_ms, rel_speed_ms, args.n_cores)
         cmd = (
             f'source "{bashrc}" && cd "{fdir}" && '
             f'blockMesh > log.blockMesh 2>&1 && '
-            f'decomposePar -force > log.decomposePar 2>&1 && '
-            f'mpirun --allow-run-as-root -np {args.n_cores} snappyHexMesh -parallel -overwrite > log.snappyHexMesh 2>&1 && '
-            f'mpirun --allow-run-as-root -np {args.n_cores} simpleFoam -parallel > log.simpleFoam 2>&1 && '
-            f'reconstructPar -latestTime > log.reconstruct 2>&1'
+            f'decomposePar -force > log.decomposePar_mesh 2>&1 && '
+            f'{mpi} snappyHexMesh -parallel -overwrite > log.snappyHexMesh 2>&1 && '
+            f'reconstructParMesh -constant -mergeTol 1e-6 > log.reconstructParMesh 2>&1 && '
+            f'rm -rf processor* 0 && cp -r 0.orig 0 && '
+            f'decomposePar -force > log.decomposePar_solve 2>&1 && '
+            f'{mpi} simpleFoam -parallel > log.simpleFoam 2>&1'
         )
         subprocess.run(["bash", "-lc", cmd], check=True)
         forces = _parse_forces_dat(fdir)
@@ -545,13 +559,16 @@ def main():
             "frame": i, "time_s": round(t_s, 3), "x_car": round(float(x_car), 2),
             "car_x_mid": round(cx, 2), **forces, "slices": slices,
         }
-        frames_meta.append(rec)
-        (out_dir / "telemetry.json").write_text(json.dumps(frames_meta, indent=2), encoding="utf-8")
+        done_by_idx[i] = rec
+        frames_meta = [done_by_idx[k] for k in sorted(done_by_idx)]
+        telem_path.write_text(json.dumps(frames_meta, indent=2), encoding="utf-8")
         print(f"  DONE Frame {i+1}: Side={forces['side_n']*0.224809:+.1f} lbf | Drag={forces['drag_n']:.1f} N | Lift={forces['lift_n']:+.1f} N", flush=True)
-        # Clean heavy processor* dirs after extracting VTK + forces so disk stays tiny!
+        # Clean heavy processor* and polyMesh dirs after extracting VTK + forces so disk stays tiny!
         for pd in fdir.glob("processor*"):
             shutil.rmtree(pd, ignore_errors=True)
+        shutil.rmtree(fdir / "constant" / "polyMesh", ignore_errors=True)
 
+    frames_meta = [done_by_idx[k] for k in sorted(done_by_idx)]
     render_movie(out_dir, frames_meta)
 
 
