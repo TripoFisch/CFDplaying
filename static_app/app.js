@@ -21,7 +21,7 @@ import {
   yawLabelFromKey,
 } from './faceted.js?v=22';
 import { analyzeWeightBalanceClient } from './stability_client.js?v=2';
-import { CROSS_FLEET_HIGHLIGHTS, SECTION_INTROS, VEHICLE_GUIDE_NOTES } from './vehicles_guide.js?v=5';
+import { CROSS_FLEET_HIGHLIGHTS, SECTION_INTROS, VEHICLE_GUIDE_NOTES } from './vehicles_guide.js?v=6';
 
 const el = (id) => document.getElementById(id);
 
@@ -2939,6 +2939,23 @@ function renderVehiclesGuideTab() {
       <h3>${g.icon} ${esc(g.label)}</h3>
       <span>${list.length} ${list.length === 1 ? 'vehicle' : 'vehicles / scenarios'} · ${groupRuns} completed runs</span>
     </div>`;
+    if (SECTION_INTROS[g.id]) {
+      const secIntro = SECTION_INTROS[g.id];
+      mainHtml += `<div class="vg-intro-bar" style="margin:0 0 12px 0;padding:12px 14px;">
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
+          <span class="vg-hl-badge">${esc(secIntro.badge)}</span>
+          <strong style="color:#f8fafc;font-size:14px;">${esc(secIntro.title)}</strong>
+        </div>
+        <div class="hint" style="margin:0 0 10px 0;color:#cbd5e1;">${esc(secIntro.lead)}</div>
+        <div class="vg-highlights-grid" style="grid-template-columns:repeat(auto-fit,minmax(260px,1fr));">
+          ${secIntro.acts.map(a => `
+            <div class="vg-hl-card">
+              <span class="vg-hl-badge">${esc(a.era)}</span>
+              <p style="margin-top:6px;">${esc(a.body)}</p>
+            </div>`).join('')}
+        </div>
+      </div>`;
+    }
 
     if (g.groupByMake !== false) {
       for (const [mk, mList] of groupByMakeSorted(list)) {

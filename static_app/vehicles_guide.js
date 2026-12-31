@@ -612,7 +612,7 @@ export const VEHICLE_GUIDE_NOTES = {
   },
   porsche_917k_1971: {
     era: '1971 Le Mans Kurzheck Wedge-Tail Prototype',
-    mpgNote: '9 mpg Le Mans race baseline — Porsche’s legendary short-tail 917K with dual vertical rear stabilizer fins, queued for full 360° scan, 20–200 mph speed curve, and Detailed 2x verification!',
+    mpgNote: '9 mpg Le Mans race baseline — 70 mph Quick Aero baseline measured Cd 0.5594, 529.7 N drag, and a massive −539.7 N (−121.3 lbf) downforce ALREADY at 70 mph (scaling to ~1,000 lbf at 200 mph)! Full 360° scan, 20–200 mph curve & Detailed 2x queued next.',
     helped: 'Ultra-low 0.94 m wedge nose, chopped Kurzheck tail ramp, and dual vertical fins cured the terrifying high-speed instability of the original 1969 longtail 917.',
     hurt: 'Wide 1.87 m Le Mans bodywork and high-downforce wedge rear trade top-end Mulsanne straight Cd for cornering & braking stability.',
     comments: 'Direct Le Mans lineage bridge between the 1964 904 Carrera GTS, 1967 910 Bergspyder, and modern 2015 918 Spyder.',
@@ -622,7 +622,7 @@ export const VEHICLE_GUIDE_NOTES = {
   },
   porsche_930_turbo_1975: {
     era: '1st-Gen Widebody 911 Turbo ("Whale Tail")',
-    mpgNote: '18 mpg classic turbo baseline — the iconic widebody 1975 Porsche 930 Turbo sporting Porsche’s rubber-lip whale-tail spoiler, directly testing the next aero step after our 1973 2.7 RS Ducktail!',
+    mpgNote: '18 mpg classic turbo baseline — 70 mph Quick Aero baseline measured Cd 0.4225, 465.1 N drag, and −50.2 N (−11.3 lbf) TRUE DOWNFORCE, cleanly beating both the spoilerless 1964 911 SWB (+232 N lift) and 1973 2.7 RS Ducktail (+75 N lift)!',
     helped: 'The flat rubber-edged whale tail extends rear-deck airflow separation further aft than the 2.7 RS ducktail to keep the 260-hp rear end planted up to 150 mph.',
     hurt: 'Flared turbo rear haunches, impact bumpers, and the larger flat tail add frontal area and drag vs a narrow-body F-model 911.',
     comments: 'Bridges Boxfish’s 911 spoiler progression: 1964 Spoilerless SWB → 1973 2.7 RS Ducktail → 1975 930 Whale Tail → 1988 959 Hoop Wing → RWB Bi-Plane → GT3 RS Swan-Neck!',
@@ -632,7 +632,7 @@ export const VEHICLE_GUIDE_NOTES = {
   },
   porsche_959_1988: {
     era: '1980s Group B Zero-Lift Supercar',
-    mpgNote: '16 mpg supercar baseline — Porsche’s technological tour de force engineered for zero aerodynamic lift (Cl ≈ 0) with flush glass, smooth underbody, and integrated rear hoop wing (queued 20–180 mph + Detailed 2x)!',
+    mpgNote: '16 mpg supercar baseline — initial 70 mph Quick Aero baseline measured Cd 0.5768, 666.1 N drag, +378.0 N lift (higher than expected on coarse mesh — queued for Detailed 2x + 20–200 mph verification to isolate underbody/hoop-wing sensitivity!).',
     helped: 'Flush Kevlar bodywork, smoothed undertray, and integrated full-width rear hoop wing eliminate classic 911 rear-axle lift without huge drag.',
     hurt: 'Wide Group B flared fenders and large cooling ducts give slightly larger frontal area than a narrow classic 911.',
     comments: 'Verified within 1.9% of factory 959 blueprints (4.26 m L × 1.88 m W incl. mirrors × 1.29 m H) — the exact engineering bridge from the 1975 930 Turbo to the 2015 918 Spyder.',
@@ -642,7 +642,7 @@ export const VEHICLE_GUIDE_NOTES = {
   },
   porsche_918_spyder_2015: {
     era: 'Modern Hybrid Hypercar (Ground-Effect Era)',
-    mpgNote: 'EPA 22 mpg hwy baseline — 887-hp Porsche 918 Spyder hybrid hypercar with top-exit engine exhausts and aggressive rear diffuser, queued 20–200 mph + 360° scan + Detailed 2x!',
+    mpgNote: 'EPA 22 mpg hwy baseline — 70 mph Quick Aero baseline measured Cd 0.3883, 455.7 N drag, and −167.6 N (−37.7 lbf) ground-effect downforce already at highway speed! 360° scan, 20–200 mph curve & Detailed 2x queued next.',
     helped: 'Ultra-low 1.18 m monocoque silhouette, sculpted front aero intakes, and ground-effect underbody diffuser generate high-speed downforce at far lower drag than fixed GT wings.',
     hurt: 'Massive 2.06 m wide hypercar stance and sticky 20″/21″ Michelin Cup 2 rubber push total frontal area above classic 1960s Porsches.',
     comments: 'Closes the modern hypercar chapter of our 18-car Porsche Evolution alongside the Panamera 971, Macan GTS, and 911 GT3 RS.',
