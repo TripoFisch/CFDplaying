@@ -86,7 +86,8 @@ def init_db(db_path: Path = DB_PATH) -> None:
 
 @contextmanager
 def get_conn(db_path: Path = DB_PATH):
-    conn = sqlite3.connect(db_path, timeout=15.0)
+    conn = sqlite3.connect(db_path, timeout=60.0)
+    conn.execute("PRAGMA busy_timeout=60000;")
     conn.row_factory = sqlite3.Row
     try:
         yield conn

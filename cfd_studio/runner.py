@@ -208,11 +208,14 @@ class CFDJobRunner:
                     if parse_telemetry and total_steps and total_steps > 0:
                         frac = min(1.0, max(0.0, current_time / total_steps))
                         pct = progress_range[0] + frac * (progress_range[1] - progress_range[0])
-                        update_run(
-                            run_id,
-                            progress_pct=round(pct, 1),
-                            stage_message=f"{stage_label} (t={current_time:g}/{total_steps:g})",
-                        )
+                        try:
+                            update_run(
+                                run_id,
+                                progress_pct=round(pct, 1),
+                                stage_message=f"{stage_label} (t={current_time:g}/{total_steps:g})",
+                            )
+                        except Exception:
+                            pass
                         telemetry_path.write_text(json.dumps(telemetry), encoding="utf-8")
                     last_ui_push = now
 
@@ -392,14 +395,17 @@ class CFDJobRunner:
             )
         except Exception as exc:
             cancelled = self._is_cancelled(run_id)
-            update_run(
-                run_id,
-                status="cancelled" if cancelled else "failed",
-                stage_message="Cancelled" if cancelled else "Failed",
-                error_message="" if cancelled else str(exc)[:4000],
-                finished_at=utc_now(),
-                pid=None,
-            )
+            try:
+                update_run(
+                    run_id,
+                    status="cancelled" if cancelled else "failed",
+                    stage_message="Cancelled" if cancelled else "Failed",
+                    error_message="" if cancelled else str(exc)[:4000],
+                    finished_at=utc_now(),
+                    pid=None,
+                )
+            except Exception:
+                pass
         finally:
             with self._lock:
                 self._cancel_flags.discard(run_id)
@@ -413,6 +419,8 @@ class CFDJobRunner:
                 with self._lock:
                     self._active_run_id = run_id
                 self._execute_run(run_id)
+            except Exception:
+                pass
             finally:
                 self._queue.task_done()
 
