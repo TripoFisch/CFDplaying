@@ -21,7 +21,7 @@ import {
   yawLabelFromKey,
 } from './faceted.js?v=22';
 import { analyzeWeightBalanceClient } from './stability_client.js?v=2';
-import { CROSS_FLEET_HIGHLIGHTS, SECTION_INTROS, VEHICLE_GUIDE_NOTES } from './vehicles_guide.js?v=10';
+import { CROSS_FLEET_HIGHLIGHTS, SECTION_INTROS, VEHICLE_GUIDE_NOTES } from './vehicles_guide.js?v=11';
 
 const el = (id) => document.getElementById(id);
 
