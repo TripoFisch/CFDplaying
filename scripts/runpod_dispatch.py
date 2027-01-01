@@ -391,11 +391,13 @@ def bootstrap_pod_worker(ip: str, port: int) -> None:
     print(f"[worker {ip}] Bootstrap complete — ready to solve!", flush=True)
 
 
-def claim_next_queued_run(worker_label: str, include_ultimate: bool = False, only_ultimate: bool = False, only_2x_and_passing: bool = False, only_p0_quick: bool = False) -> dict[str, Any] | None:
+def claim_next_queued_run(worker_label: str, include_ultimate: bool = False, only_ultimate: bool = False, only_2x_and_passing: bool = False, only_2x: bool = False, only_p0_quick: bool = False) -> dict[str, Any] | None:
     """Zero-race claim from cfd-compute's queue: cancels original queued row and creates a fresh RunPod row."""
     with _CLAIM_LOCK:
         if only_ultimate:
             presets_tuple = ('ultimate',)
+        elif only_2x:
+            presets_tuple = ('eng_aero',)
         elif include_ultimate:
             presets_tuple = ('eng_aero', 'quick_aero', 'fine_aero', 'ultimate')
         else:
@@ -403,14 +405,20 @@ def claim_next_queued_run(worker_label: str, include_ultimate: bool = False, onl
         py = f"""
 import json, sqlite3, urllib.request, uuid
 from datetime import datetime, timezone
+from pathlib import Path
 
 conn = sqlite3.connect({DB_PATH!r}, timeout=30)
 conn.row_factory = sqlite3.Row
 cur = conn.cursor()
 presets = {presets_tuple!r}
 only_2x_pass = {bool(only_2x_and_passing)!r}
+only_2x_flag = {bool(only_2x)!r}
 only_p0 = {bool(only_p0_quick)!r}
-if only_2x_pass:
+if only_2x_flag:
+    row = cur.execute(
+        "SELECT * FROM runs WHERE status='queued' AND preset='eng_aero' ORDER BY created_at ASC LIMIT 1"
+    ).fetchone()
+elif only_2x_pass:
     row = cur.execute(
         "SELECT * FROM runs WHERE status='queued' AND (preset='eng_aero' OR config_json LIKE '%\\"queue_priority\\": 2%') ORDER BY CASE WHEN preset='eng_aero' THEN 0 ELSE 1 END, created_at ASC LIMIT 1"
     ).fetchone()
@@ -453,6 +461,16 @@ else:
         (new_id, r['name'], r['description'], r['preset'], f"Running on {worker_label}",
          r['part_ids_json'], r['config_json'], new_case_dir, r['created_at'], now),
     )
+    # Keep /srv/cfd/rp_rerun_map.json synchronized (keyed {{new_id: old_rp_id}}) if old_id was a tracked rerun!
+    rmap_path = Path('/srv/cfd/rp_rerun_map.json')
+    if rmap_path.is_file():
+        try:
+            rmap = json.loads(rmap_path.read_text(encoding='utf-8'))
+            if old_id in rmap:
+                rmap[new_id] = rmap.pop(old_id)
+                rmap_path.write_text(json.dumps(rmap, indent=2), encoding='utf-8')
+        except Exception:
+            pass
     tf = cur.execute("SELECT value FROM settings WHERE key='base_transform'").fetchone()
     parts = [dict(p) for p in cur.execute("SELECT * FROM parts").fetchall()]
     conn.commit()
@@ -491,9 +509,10 @@ payload_obj = {{
     "stance": {cfg.get('stance', {'lift_in': 0.0, 'tire_size': 'stock'})!r},
     "speed_mph": {float(cfg.get('speed_mph', 70.0))},
     "yaw_deg": {float(cfg.get('yaw_deg', 0.0))},
-    "n_cores": 20,
+    "n_cores": 30,
     "rotating_wheels": {bool(cfg.get('rotating_wheels', False))!r},
 }}
+requeued_id = None
 try:
     req = urllib.request.Request(
         "http://127.0.0.1:8080/api/runs",
@@ -501,10 +520,12 @@ try:
         headers={{"Content-Type": "application/json"}},
         method="POST",
     )
-    urllib.request.urlopen(req, timeout=15).read()
-    print("REQUEUED_VIA_API:", {run['name']!r})
+    resp_obj = json.loads(urllib.request.urlopen(req, timeout=15).read().decode('utf-8'))
+    requeued_id = resp_obj.get('id')
+    print("REQUEUED_VIA_API:", requeued_id, {run['name']!r})
 except Exception as api_exc:
     new_id = uuid.uuid4().hex[:10]
+    requeued_id = new_id
     slug = re.sub(r'[^a-z0-9]+', '_', {run['name']!r}.lower()).strip('_')[:48]
     case_dir = f"/srv/cfd/cases/{{new_id}}_{{slug}}"
     cfg_db = dict(payload_obj)
@@ -518,6 +539,16 @@ except Exception as api_exc:
     )
     conn.commit()
     print("REQUEUED_VIA_SQLITE:", new_id, {run['name']!r}, "(api_err:", api_exc, ")")
+from pathlib import Path as _P
+_rmap_p = _P('/srv/cfd/rp_rerun_map.json')
+if requeued_id and _rmap_p.is_file():
+    try:
+        _rm = json.loads(_rmap_p.read_text(encoding='utf-8'))
+        if {rid!r} in _rm:
+            _rm[requeued_id] = _rm.pop({rid!r})
+            _rmap_p.write_text(json.dumps(_rm, indent=2), encoding='utf-8')
+    except Exception:
+        pass
 """
     subprocess.run(["ssh", "-o", "BatchMode=yes", "cfd-compute", "/opt/cfd-studio/.venv/bin/python -"], input=py, text=True)
 
@@ -743,7 +774,7 @@ if p_pp.returncode != 0:
         if local_out.exists():
             local_out.unlink(missing_ok=True)
 
-    # Mark completed in cfd-compute SQLite!
+    # Mark completed in cfd-compute SQLite (and retire any superseded old_rp_id in rp_rerun_map.json)!
     mark_py = f"""
 import json, sqlite3
 from pathlib import Path
@@ -755,6 +786,19 @@ conn.execute(
     "UPDATE runs SET status='completed', progress_pct=100.0, stage_message='Completed on {worker_label}', metrics_json=?, finished_at=? WHERE id=?",
     (json.dumps(metrics), datetime.now(timezone.utc).isoformat(), {rid!r}),
 )
+rmap_path = Path('/srv/cfd/rp_rerun_map.json')
+if rmap_path.is_file():
+    try:
+        rmap = json.loads(rmap_path.read_text(encoding='utf-8'))
+        old_rp_id = rmap.get({rid!r})
+        if old_rp_id:
+            conn.execute(
+                "UPDATE runs SET status='replaced', stage_message=? WHERE id=? AND status='completed'",
+                ("Replaced by " + {rid!r}, old_rp_id),
+            )
+            print('RETIRED_OLD_RP:', old_rp_id, '-> replaced by', {rid!r})
+    except Exception as exc:
+        print('RMAP_WARN:', exc)
 conn.commit()
 print('IMPORTED_TO_DB:', {rid!r}, 'Cd=', metrics.get('cd'), 'Fd=', metrics.get('drag_n'))
 """
@@ -799,6 +843,7 @@ def main() -> None:
     parser.add_argument("--include-ultimate", action="store_true", help="Also let RunPod pods claim ULTIMATE jobs")
     parser.add_argument("--only-ultimate", action="store_true", help="Claim ONLY ULTIMATE jobs using 128GB high-mem CPU pods")
     parser.add_argument("--only-2x-and-passing", action="store_true", help="Claim ONLY Detailed 2x (eng_aero) and Passing Scenario (queue_priority=2) jobs")
+    parser.add_argument("--only-2x", action="store_true", help="Claim STRICTLY Detailed 2x (preset=eng_aero) jobs only, then auto-terminate")
     parser.add_argument("--only-p0-quick", action="store_true", help="Claim ONLY P0 Quick Aero jobs from back of queue")
     parser.add_argument("--reuse-existing", action="store_true", help="Attach to already-running truckcfd-cpu-* pods before creating new ones")
     parser.add_argument("--only-pod-id", help="Attach exclusively to a single existing truckcfd-cpu-* pod ID")
@@ -844,10 +889,11 @@ def main() -> None:
             pod_ids.append(pod["id"])
 
         def worker_loop(idx: int, pid: str) -> None:
-            label = f"RunPod-{'ULTIMATE' if args.only_ultimate else 'CPU'}-{args.start_index + idx}"
+            label = f"RunPod-{'ULTIMATE' if args.only_ultimate else ('2X' if args.only_2x else 'CPU')}-{args.start_index + idx}"
             ip, port, vcpus = wait_for_pod_ssh(api_key, pid)
             bootstrap_pod_worker(ip, port)
             n_cores = max(4, min(vcpus, 32))
+            consecutive_errors = 0
             while True:
                 if args.until_peer_pod_done and not is_pod_running(api_key, args.until_peer_pod_done):
                     print(f"[{label} {ip}] Peer ULTIMATE pod {args.until_peer_pod_done} finished — exiting cleanly to terminate.", flush=True)
@@ -857,6 +903,7 @@ def main() -> None:
                     include_ultimate=args.include_ultimate,
                     only_ultimate=args.only_ultimate,
                     only_2x_and_passing=args.only_2x_and_passing,
+                    only_2x=args.only_2x,
                     only_p0_quick=args.only_p0_quick,
                 )
                 if not job:
@@ -867,14 +914,18 @@ def main() -> None:
                         ip, port, label, job, n_cores=n_cores,
                         api_key=api_key, watch_peer_pod_id=args.until_peer_pod_done,
                     )
+                    consecutive_errors = 0
                 except PeerPodFinishedError as exc:
                     print(f"[{label} {ip}] {exc} — re-queuing {job['run']['id']} to end of local queue and shutting down.", flush=True)
                     requeue_on_error(job, str(exc))
                     return
                 except Exception as exc:
-                    print(f"[{label} {ip}] ERROR on {job['run']['id']}: {exc} — re-queuing cleanly", flush=True)
+                    consecutive_errors += 1
+                    print(f"[{label} {ip}] ERROR ({consecutive_errors}/2) on {job['run']['id']}: {exc} — re-queuing cleanly", flush=True)
                     requeue_on_error(job, str(exc))
-                    return
+                    if consecutive_errors >= 2:
+                        print(f"[{label} {ip}] Hit 2 consecutive errors — shutting down pod cleanly.", flush=True)
+                        return
 
         with concurrent.futures.ThreadPoolExecutor(max_workers=len(pod_ids)) as ex:
             futs = [ex.submit(worker_loop, i, pid) for i, pid in enumerate(pod_ids)]
