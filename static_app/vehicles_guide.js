@@ -854,9 +854,9 @@ export const VEHICLE_GUIDE_NOTES = {
   },
   cadillac_type57_1918: {
     era: '1910s Pre-Aero Touring Car',
-    mpgNote: '11.0 mpg vintage baseline — 70 mph baseline complete! Brass-era WWI Staff Car posts Cd 0.7328, a whopping 1,112.7 N drag (46.7 aero hp!), and near-zero +32.7 N lift! 360° scan queued next.',
-    helped: 'Flat open-top coachwork avoids airfoil lift (+33 N), keeping all four skinny tires weighted.',
-    hurt: 'Vertical flat windshield, freestanding radiator shell, exposed running boards, and open canvas-top wake make it more than DOUBLE the drag of a 1960 Cadillac Coupe DeVille (494 N)!',
+    mpgNote: '11.0 mpg vintage baseline — FULL 360° Quick Aero scan complete! Brass-era WWI Staff Car posts Cd 0.7328, a whopping 1,112.7 N drag (46.7 aero hp!), and near-zero +32.7 N lift at 0°; surges to 3,216 N broadside (+90°, Cd 1.0914), +1,484 N peak lift (+135°), and +14.3% dirtier backwards (1,272 N, Cd 0.8378 @ 180°).',
+    helped: 'Flat open-top coachwork keeps straight-ahead lift near zero (+33 N at 0°, +52 N at +90°), keeping all four skinny tires weighted in calm air.',
+    hurt: 'Vertical flat windshield, freestanding radiator shell, exposed running boards, and tall 1.92 m canvas-top wake double the straight-ahead drag of a 1960 Coupe DeVille (494 N), jump +45% drag at just +10° yaw (1,614 N!), and peak at +1,484 N (+334 lbf) lift at +135°.',
     comments: 'Anchors Boxfish’s 42-year Cadillac Aero Timeline: 1918 Type 57 (Cd 0.733 / 1,113 N) → 1941 Series 61 (0.433 / 619 N) → 1953 Limo (0.436 / 641 N) → 1959 Eldorado (0.433 / 585 N) → 1960 Coupe DeVille (0.403 / 494 N, −55.6% drag!).',
     sourceName: 'Louisdioramas — Cults3D (1918 Cadillac Type 57 Touring)',
     sourceDetail: 'Full-scale 4.95 m × 1.74 m × 1.92 m CFD-ready mesh (48,514 tris) assembled from Louisdioramas STL geometry on Cults3D.',

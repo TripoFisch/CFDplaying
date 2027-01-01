@@ -407,9 +407,10 @@ import json, sqlite3, urllib.request, uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
-conn = sqlite3.connect({DB_PATH!r}, timeout=30)
+conn = sqlite3.connect({DB_PATH!r}, timeout=30, isolation_level=None)
 conn.row_factory = sqlite3.Row
 cur = conn.cursor()
+cur.execute("BEGIN IMMEDIATE")
 presets = {presets_tuple!r}
 only_2x_pass = {bool(only_2x_and_passing)!r}
 only_2x_flag = {bool(only_2x)!r}
@@ -434,6 +435,7 @@ else:
         presets,
     ).fetchone()
 if not row:
+    conn.rollback()
     print('NONE')
 else:
     r = dict(row)
