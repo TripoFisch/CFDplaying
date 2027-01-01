@@ -654,10 +654,10 @@ export const VEHICLE_GUIDE_NOTES = {
   // ==================== BATCH 6 HISTORICAL & CONCEPT COLLECTION (LOUISDIORAMAS) ====================
   american_lafrance_1941: {
     era: 'Pre-War Commercial Fire Apparatus',
-    mpgNote: '6.0 mpg vintage baseline — 70 mph baseline complete! Posts Cd 0.6089, 1,458.1 N drag (61.2 aero hp), and +625.5 N (+141 lbf) lift. Full 360° crosswind scan queued next.',
-    helped: 'Low open-cab pumper profile (2.18 m tall) keeps straight-line drag well below tall enclosed box trucks and even beats the modern Sprinter High-Roof van (~1,670 N)!',
-    hurt: 'Upright brass radiator, exposed open cockpit, ladders, and rear hose-bed wake push Cd to 0.609 and build +626 N lift at highway speed.',
-    comments: 'Benchmarks pre-war open-cab fire apparatus (American LaFrance Series 600 V12) against our enclosed 1958–1986 fire engines.',
+    mpgNote: '6.0 mpg vintage baseline — 360° CROSSWIND SCAN NEAR-COMPLETE (0°–135° done, 180° finishing)! Posts Cd 0.6089 / 1,458.1 N (61.2 hp) @ 0° calm, surging to 3,642 N @ +30°, 5,412 N @ +45°, 6,325 N @ +60°, and a massive 6,767.5 N (1,521 lbf, Cd 1.073) broadside at +90°!',
+    helped: 'Low open-cab pumper profile (2.18 m tall) keeps straight-line drag well below tall enclosed box trucks and even generates −668 N net downforce in a +90° broadside (helping resist blowover)!',
+    hurt: 'Upright brass radiator, exposed open cockpit, and 7.60 m slab ladder body triple lift in +30° quartering crosswinds (+626 → +1,583 N / +356 lbf!) and multiply drag 4.6× broadside (6,768 N).',
+    comments: 'First complete pre-war fire engine 360° scan in Boxfish—benchmarking 1941 open-cab apparatus against our enclosed 1958–1986 fire trucks.',
     sourceName: 'Louisdioramas — Cults3D (1941 American LaFrance Fire Truck)',
     sourceDetail: 'Full-scale 7.60 m × 2.38 m × 2.18 m CFD-ready mesh (134,004 tris) assembled from Louisdioramas STL geometry on Cults3D.',
     sourceUrl: 'https://cults3d.com/en/users/Louisdioramas/3d-models',
