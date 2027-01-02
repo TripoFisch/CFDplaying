@@ -373,18 +373,37 @@ def bootstrap_pod_worker(ip: str, port: int) -> None:
         ],
         stdin=subprocess.DEVNULL, check=True,
     )
-    lib_tar = _ensure_local_library_tarball()
-    subprocess.run(
-        [
-            "scp", *_SSH_IDENTITY, "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=no",
-            "-o", "UserKnownHostsFile=/dev/null", "-P", str(port),
-            str(lib_tar), f"root@{ip}:/tmp/truckcfd_library.tar.gz",
-        ],
-        stdin=subprocess.DEVNULL, check=True,
-    )
     ssh_pod(
         ip, port,
-        "tar -C /srv/cfd -xzf /tmp/truckcfd_library.tar.gz && rm -f /tmp/truckcfd_library.tar.gz && chmod -R a+rX /opt/cfd-studio/cfd_studio && "
+        "pkill -9 -f 'simpleFoam|snappyHexMesh|potentialFoam|pimpleFoam|postprocess' 2>/dev/null || true; "
+        "rm -rf /srv/cfd/cases/rp* /tmp/out_rp*.tar.gz 2>/dev/null || true; "
+        "chmod -R a+rX /opt/cfd-studio/cfd_studio",
+        check=False,
+    )
+    chk = subprocess.run(
+        [
+            "ssh", *_SSH_IDENTITY, "-n", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=no",
+            "-o", "UserKnownHostsFile=/dev/null", "-p", str(port), f"root@{ip}",
+            "ls /srv/cfd/library/*.stl 2>/dev/null | wc -l",
+        ],
+        stdin=subprocess.DEVNULL, capture_output=True, text=True,
+    )
+    n_stl = int((chk.stdout.strip() or "0").splitlines()[-1]) if chk.returncode == 0 else 0
+    if n_stl >= 300:
+        print(f"[worker {ip}] STL library already present ({n_stl} STLs) — skipping 754 MB upload!", flush=True)
+    else:
+        lib_tar = _ensure_local_library_tarball()
+        subprocess.run(
+            [
+                "scp", *_SSH_IDENTITY, "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=no",
+                "-o", "UserKnownHostsFile=/dev/null", "-P", str(port),
+                str(lib_tar), f"root@{ip}:/tmp/truckcfd_library.tar.gz",
+            ],
+            stdin=subprocess.DEVNULL, check=True,
+        )
+        ssh_pod(ip, port, "tar -C /srv/cfd -xzf /tmp/truckcfd_library.tar.gz && rm -f /tmp/truckcfd_library.tar.gz")
+    ssh_pod(
+        ip, port,
         "echo '=== POD RESOURCES ===' && free -h && df -h / /srv/cfd /tmp && "
         "echo -n 'cgroup memory.max: ' && cat /sys/fs/cgroup/memory.max 2>/dev/null || cat /sys/fs/cgroup/memory/memory.limit_in_bytes 2>/dev/null || true",
     )
@@ -429,9 +448,9 @@ elif only_p0:
     ).fetchone()
 else:
     ph = ','.join('?' for _ in presets)
-    # Claim from BACK (newest first) while cfd-compute drains FRONT (oldest first)
+    # Burn down any remaining eng_aero (2x) first, then seamlessly roll straight into quick_aero from BACK!
     row = cur.execute(
-        f"SELECT * FROM runs WHERE status='queued' AND preset IN ({{ph}}) ORDER BY created_at DESC LIMIT 1",
+        f"SELECT * FROM runs WHERE status='queued' AND preset IN ({{ph}}) ORDER BY CASE WHEN preset='eng_aero' THEN 0 ELSE 1 END, created_at DESC LIMIT 1",
         presets,
     ).fetchone()
 if not row:
@@ -927,11 +946,13 @@ def main() -> None:
                     return
                 except Exception as exc:
                     consecutive_errors += 1
-                    print(f"[{label} {ip}] ERROR ({consecutive_errors}/2) on {job['run']['id']}: {exc} — re-queuing cleanly", flush=True)
+                    print(f"[{label} {ip}] ERROR ({consecutive_errors}/4) on {job['run']['id']}: {exc} — re-queuing cleanly", flush=True)
                     requeue_on_error(job, str(exc))
-                    if consecutive_errors >= 2:
-                        print(f"[{label} {ip}] Hit 2 consecutive errors — shutting down pod cleanly.", flush=True)
+                    if consecutive_errors >= 4:
+                        print(f"[{label} {ip}] Hit 4 consecutive errors — shutting down pod cleanly.", flush=True)
                         return
+                    # Back off 25s on transient network/SSH blips before claiming the next run
+                    time.sleep(25)
 
         with concurrent.futures.ThreadPoolExecutor(max_workers=len(pod_ids)) as ex:
             futs = [ex.submit(worker_loop, i, pid) for i, pid in enumerate(pod_ids)]
