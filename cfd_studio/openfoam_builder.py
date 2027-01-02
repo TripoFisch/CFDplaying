@@ -627,10 +627,15 @@ boundary
             levels ((1E15 {preset['mod_surf_level'][0]}));
         }}"""
 
+    # Guarantee locationInMesh sits strictly at the interior center of a background blockMesh cell
+    # (never on a cell face, edge, or parallel processor boundary where OpenFOAM findCells throws!)
+    _dx = (dom_xmax - dom_xmin) / max(nx, 1)
+    _dy = (dom_ymax - dom_ymin) / max(ny, 1)
+    _dz = (dom_zmax - dom_zmin) / max(nz, 1)
     loc_in_mesh = (
-        round(dom_xmin + 0.15 * (dom_xmax - dom_xmin), 3),
-        round(0.5 * (dom_ymin + dom_ymax), 3),
-        round(dom_zmax - 0.15 * (dom_zmax - dom_zmin), 3),
+        round(dom_xmin + (max(1, int(0.15 * nx)) + 0.5) * _dx, 4),
+        round(dom_ymin + (max(1, int(0.50 * ny)) + 0.5) * _dy, 4),
+        round(dom_zmin + (max(1, int(0.85 * nz)) + 0.5) * _dz, 4),
     )
 
     snappy_dict = FOAM_HEADER.format(cls="dictionary", location="system", obj="snappyHexMeshDict") + f"""

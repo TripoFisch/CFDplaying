@@ -524,6 +524,10 @@ try:
     )
     resp_obj = json.loads(urllib.request.urlopen(req, timeout=15).read().decode('utf-8'))
     requeued_id = resp_obj.get('id')
+    # Preserve original created_at so DESC-claiming RunPod workers never loop on the same job twice!
+    if requeued_id:
+        conn.execute("UPDATE runs SET created_at=? WHERE id=?", ({run['created_at']!r}, requeued_id))
+        conn.commit()
     print("REQUEUED_VIA_API:", requeued_id, {run['name']!r})
 except Exception as api_exc:
     new_id = uuid.uuid4().hex[:10]
