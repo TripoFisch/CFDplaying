@@ -21,7 +21,7 @@ import {
   yawLabelFromKey,
 } from './faceted.js?v=22';
 import { analyzeWeightBalanceClient } from './stability_client.js?v=2';
-import { CROSS_FLEET_HIGHLIGHTS, SECTION_INTROS, VEHICLE_GUIDE_NOTES } from './vehicles_guide.js?v=41';
+import { CROSS_FLEET_HIGHLIGHTS, SECTION_INTROS, VEHICLE_GUIDE_NOTES } from './vehicles_guide.js?v=42';
 
 const el = (id) => document.getElementById(id);
 
@@ -2802,12 +2802,12 @@ function renderVehiclesGuideTab() {
   };
 
   // 1. Build compact Collapsible Left Sticky Navigation Sidebar (Category -> Manufacturer -> Vehicle)
-  let navHtml = `<a class="vg-nav-top" href="#vg-highlights" data-vg-jump="vg-highlights">★ Cross-Fleet Discoveries (${CROSS_FLEET_HIGHLIGHTS.length})</a>`;
+  let navHtml = `<a class="vg-nav-top" href="#vg-highlights" data-vg-jump="vg-highlights">Overview &amp; Key Findings (${CROSS_FLEET_HIGHLIGHTS.length})</a>`;
   for (const g of VEHICLE_TYPE_GROUPS) {
     const list = byType.get(g.id) || [];
     if (!list.length) continue;
     navHtml += `<details class="vg-nav-group">
-      <summary class="vg-nav-group-hdr"><span>${g.icon} ${esc(g.label)}</span><span>${list.length}</span></summary>`;
+      <summary class="vg-nav-group-hdr"><span>${esc(g.label)}</span><span>${list.length}</span></summary>`;
     if (g.groupByMake !== false) {
       for (const [mk, mList] of groupByMakeSorted(list)) {
         navHtml += `<details class="vg-nav-make">
@@ -2841,34 +2841,46 @@ function renderVehiclesGuideTab() {
   let mainHtml = `
     <div class="vg-intro-bar" id="vg-highlights">
       <div class="vg-intro-head">
-        <h2>The Vehicles &amp; What We Learned (${allVehList.length} Vehicles &amp; Experiments · ${totalRuns} OpenFOAM Runs)</h2>
+        <h2>The Vehicles &amp; What We Learned (${allVehList.length} Vehicles &amp; Scenarios · ${totalRuns} OpenFOAM Runs)</h2>
         <div class="vg-card-actions">
           <a class="btn-xs" href="./data/mega-chart.html" data-umami-event="boxfish_open_static_table">Static Mega Chart ↗</a>
           <a class="btn-xs" href="./data/boxfish_cfd_results.csv" download data-umami-event="boxfish_download_csv">Full CSV ↓</a>
-          <a class="btn-xs" href="https://tripofisch.com/boxfish/findings/" data-umami-event="boxfish_open_findings">15-Vehicle Findings Report ↗</a>
+          <a class="btn-xs" href="https://tripofisch.com/boxfish/findings/" data-umami-event="boxfish_open_findings">Findings Report ↗</a>
         </div>
       </div>
-      <div class="hint" style="margin:0;">Dense vehicle-by-vehicle reference covering baseline highway MPG &amp; aero drag, what helped and hurt each vehicle most, rollover/crosswind behavior, and exact 3D model source attribution. Pick any vehicle on the left to jump directly to its engineering dossier.</div>
+      <p class="vg-lead">Notes from running full-scale vehicles, accessories, drafting convoys, and passing maneuvers through the same OpenFOAM tunnel. Use the index on the left to jump straight to any vehicle, or skim the biggest surprises below.</p>
       <div class="vg-highlights-grid">
         ${CROSS_FLEET_HIGHLIGHTS.map(h => `
           <div class="vg-hl-card">
-            <span class="vg-hl-badge">${esc(h.badge)}</span>
             <h4>${esc(h.title)}</h4>
             <p>${esc(h.body)}</p>
           </div>`).join('')}
       </div>
-      <div class="vg-movie-card" id="vg-overtake-movie" style="margin-top:14px;background:rgba(15,23,42,0.85);border:1px solid rgba(56,189,248,0.28);border-radius:10px;padding:12px 14px;">
-        <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:8px;">
-          <div>
-            <span class="vg-hl-badge" style="margin-right:6px;">26-Frame 3D CFD Movie</span>
-            <strong style="color:#f8fafc;font-size:13.5px;">80 mph Honda Ridgeline (TrueAsBuilt) Passing 60 mph 1990 Freightliner FLA 18-Wheeler</strong>
-          </div>
+      <div class="vg-movie-card" id="vg-overtake-movie">
+        <div class="vg-movie-head">
+          <h4>26-Frame 3D Passing Movie: 80 mph Honda Ridgeline Passing a 60 mph 1990 Freightliner FLA</h4>
           <a class="btn-xs" href="./assets/ridgeline_passing_fla_80vs60.mp4" download data-umami-event="boxfish_download_overtake_mp4">Download HD MP4 ↓</a>
         </div>
-        <div class="hint" style="margin:0 0 10px 0;">Synchronized 4-panel OpenFOAM pass (top-down Cp, moving transverse cross-section, vertical lane-gap Venturi slice &amp; live isolated Ridgeline forces): captures a staggering <strong>346 lbf lateral steering-wheel whiplash</strong> from <strong>&minus;111.7 lbf</strong> cab-gap suction to <strong>+234.7 lbf</strong> flat-front bow-wave shove (plus <strong>+284 lbf</strong> sudden lift!) in just 0.56 seconds!</div>
-        <video controls loop muted playsinline preload="metadata" poster="./assets/overtake_poster.png" style="width:100%;max-height:560px;border-radius:8px;background:#090d16;display:block;" data-umami-event="boxfish_play_overtake_mp4">
+        <p class="vg-prose">Four synchronized views of the pass (top-down surface pressure, moving cross-section, vertical lane-gap slice, and live isolated forces on the Ridgeline). As the pickup clears the flat cab face, lateral force swings 346 lbf in 0.56 seconds, shifting from 111.7 lbf of suction toward the cab gap to a 234.7 lbf bow-wave shove away from the truck alongside 284 lbf of sudden upward lift.</p>
+        <video controls loop muted playsinline preload="metadata" poster="./assets/overtake_poster.png" class="vg-movie-video" data-umami-event="boxfish_play_overtake_mp4">
           <source src="./assets/ridgeline_passing_fla_80vs60.mp4" type="video/mp4">
         </video>
+      </div>
+    </div>`;
+
+  const renderSectionIntro = (secIntro) => `
+    <div class="vg-section-essay">
+      <div class="vg-essay-head">
+        <h4>${esc(secIntro.title)}</h4>
+        <span class="vg-card-era">${esc(secIntro.badge)}</span>
+      </div>
+      <p class="vg-prose">${esc(secIntro.lead)}</p>
+      <div class="vg-essay-cols">
+        ${secIntro.acts.map(a => `
+          <div class="vg-essay-col">
+            <h5>${esc(a.era)}</h5>
+            <p>${esc(a.body)}</p>
+          </div>`).join('')}
       </div>
     </div>`;
 
@@ -2887,6 +2899,23 @@ function renderVehiclesGuideTab() {
     const bestTitle = best ? canonicalBuildTitle(best, state.allPartsById) : '';
     const worstTitle = worst ? canonicalBuildTitle(worst, state.allPartsById) : '';
 
+    const kpiParts = [
+      `<span>Runs: <strong>${vruns.length}</strong></span>`,
+      `<span>Ref hwy: <strong>${esc(refMpg)}</strong></span>`,
+    ];
+    if (m.cd != null) {
+      kpiParts.push(`<span>70 mph Cd: <strong>${Number(m.cd).toFixed(4)}</strong>${m.cda_m2 != null ? ` (CdA ${Number(m.cda_m2).toFixed(2)} m²)` : ''}</span>`);
+    }
+    if (m.drag_n != null) {
+      kpiParts.push(`<span>70 mph drag: <strong>${Number(m.drag_n).toFixed(0)} N</strong>${m.aero_power_hp != null ? ` (${Number(m.aero_power_hp).toFixed(1)} hp)` : ''}</span>`);
+    }
+    if (best) {
+      kpiParts.push(`<span>Lowest 70°0: <button type="button" data-vg-open-run="${esc(best.id)}">${Number(best.metrics.drag_n).toFixed(0)} N</button> (${esc(bestTitle.slice(0, 38))})</span>`);
+    }
+    if (worst && worst.id !== best?.id) {
+      kpiParts.push(`<span>Highest 70°0: <button type="button" data-vg-open-run="${esc(worst.id)}">${Number(worst.metrics.drag_n).toFixed(0)} N</button> (${esc(worstTitle.slice(0, 38))})</span>`);
+    }
+
     return `
     <article class="vg-card" id="vg-veh-${esc(v.id)}">
       <div class="vg-card-top">
@@ -2901,31 +2930,21 @@ function renderVehiclesGuideTab() {
         </div>
       </div>
 
-      <div class="vg-kpi-strip">
-        <span class="vg-kpi-chip">Runs: <strong>${vruns.length}</strong></span>
-        <span class="vg-kpi-chip">Ref Hwy MPG: <strong>${esc(refMpg)}</strong></span>
-        ${m.cd != null ? `<span class="vg-kpi-chip">70 mph Cd: <strong>${Number(m.cd).toFixed(4)}</strong>${m.cda_m2 != null ? ` (CdA ${Number(m.cda_m2).toFixed(2)} m²)` : ''}</span>` : ''}
-        ${m.drag_n != null ? `<span class="vg-kpi-chip">70 mph Drag: <strong>${Number(m.drag_n).toFixed(0)} N</strong>${m.aero_power_hp != null ? ` (${Number(m.aero_power_hp).toFixed(1)} hp)` : ''}</span>` : ''}
-        ${best ? `<span class="vg-kpi-chip good">Lowest 70°0: <button type="button" data-vg-open-run="${esc(best.id)}">${Number(best.metrics.drag_n).toFixed(0)} N</button> (${esc(bestTitle.slice(0, 38))})</span>` : ''}
-        ${worst && worst.id !== best?.id ? `<span class="vg-kpi-chip warn">Highest 70°0: <button type="button" data-vg-open-run="${esc(worst.id)}">${Number(worst.metrics.drag_n).toFixed(0)} N</button> (${esc(worstTitle.slice(0, 38))})</span>` : ''}
-      </div>
+      <div class="vg-kpi-strip">${kpiParts.join('<span class="vg-sep">·</span>')}</div>
 
       <div class="vg-card-cols">
         <div class="vg-col">
-          <div class="vg-col-lbl">MPG, Aero &amp; What We Learned</div>
           <p>${esc(note.mpgNote || 'Full-scale OpenFOAM CFD wind-tunnel profile.')}</p>
-          ${note.comments ? `<p style="color:#94a3b8;">${esc(note.comments)}</p>` : ''}
+          ${note.comments ? `<p>${esc(note.comments)}</p>` : ''}
         </div>
         <div class="vg-col">
-          <div class="vg-col-lbl">What Helped &amp; Hurt Most</div>
-          <p><span class="vg-good"><strong>Helped:</strong></span> ${esc(note.helped || 'See live lowest-drag build above.')}</p>
-          <p><span class="vg-hurt"><strong>Hurt:</strong></span> ${esc(note.hurt || 'See live highest-drag build above.')}</p>
+          <p><strong>What helped:</strong> ${esc(note.helped || 'See lowest-drag build above.')}</p>
+          <p><strong>What hurt:</strong> ${esc(note.hurt || 'See highest-drag build above.')}</p>
         </div>
-        <div class="vg-col">
-          <div class="vg-col-lbl">3D Model Source &amp; Attribution</div>
-          <p><strong>${esc(srcName)}</strong></p>
-          <p style="color:#94a3b8;">${esc(srcDetail)}</p>
-          ${srcUrl ? `<p><a href="${esc(srcUrl)}" target="_blank" rel="noopener">Source Model Link ↗</a></p>` : ''}
+        <div class="vg-col vg-col-src">
+          <p><strong>3D Model:</strong> ${esc(srcName)}</p>
+          <p>${esc(srcDetail)}</p>
+          ${srcUrl ? `<p><a href="${esc(srcUrl)}" target="_blank" rel="noopener">Source link ↗</a></p>` : ''}
         </div>
       </div>
     </article>`;
@@ -2936,25 +2955,11 @@ function renderVehiclesGuideTab() {
     if (!list.length) continue;
     const groupRuns = list.reduce((acc, v) => acc + (runsByVid.get(v.id) || []).length, 0);
     mainHtml += `<div class="vg-type-hdr" id="vg-type-${esc(g.id)}">
-      <h3>${g.icon} ${esc(g.label)}</h3>
+      <h3>${esc(g.label)}</h3>
       <span>${list.length} ${list.length === 1 ? 'vehicle' : 'vehicles / scenarios'} · ${groupRuns} completed runs</span>
     </div>`;
     if (SECTION_INTROS[g.id]) {
-      const secIntro = SECTION_INTROS[g.id];
-      mainHtml += `<div class="vg-intro-bar" style="margin:0 0 12px 0;padding:12px 14px;">
-        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
-          <span class="vg-hl-badge">${esc(secIntro.badge)}</span>
-          <strong style="color:#f8fafc;font-size:14px;">${esc(secIntro.title)}</strong>
-        </div>
-        <div class="hint" style="margin:0 0 10px 0;color:#cbd5e1;">${esc(secIntro.lead)}</div>
-        <div class="vg-highlights-grid" style="grid-template-columns:repeat(auto-fit,minmax(260px,1fr));">
-          ${secIntro.acts.map(a => `
-            <div class="vg-hl-card">
-              <span class="vg-hl-badge">${esc(a.era)}</span>
-              <p style="margin-top:6px;">${esc(a.body)}</p>
-            </div>`).join('')}
-        </div>
-      </div>`;
+      mainHtml += renderSectionIntro(SECTION_INTROS[g.id]);
     }
 
     if (g.groupByMake !== false) {
@@ -2966,21 +2971,7 @@ function renderVehiclesGuideTab() {
         </div>`;
         if (mk === 'Porsche' && !porscheIntroShown && SECTION_INTROS.porsche) {
           porscheIntroShown = true;
-          const secIntro = SECTION_INTROS.porsche;
-          mainHtml += `<div class="vg-intro-bar" style="margin:0 0 12px 0;padding:12px 14px;">
-            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
-              <span class="vg-hl-badge">${esc(secIntro.badge)}</span>
-              <strong style="color:#f8fafc;font-size:14px;">${esc(secIntro.title)}</strong>
-            </div>
-            <div class="hint" style="margin:0 0 10px 0;color:#cbd5e1;">${esc(secIntro.lead)}</div>
-            <div class="vg-highlights-grid" style="grid-template-columns:repeat(auto-fit,minmax(260px,1fr));">
-              ${secIntro.acts.map(a => `
-                <div class="vg-hl-card">
-                  <span class="vg-hl-badge">${esc(a.era)}</span>
-                  <p style="margin-top:6px;">${esc(a.body)}</p>
-                </div>`).join('')}
-            </div>
-          </div>`;
+          mainHtml += renderSectionIntro(SECTION_INTROS.porsche);
         }
         mainHtml += mList.map(renderVehicleCard).join('');
       }
